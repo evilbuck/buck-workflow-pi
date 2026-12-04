@@ -78,7 +78,21 @@ Pi:
 pi install git:github.com/evilbuck/buck-workflow-pi
 ```
 
-OMP:
+OMP (recommended — marketplace):
+
+```bash
+omp plugin marketplace add evilbuck/buck-workflow-pi
+omp plugin install buck-workflow-pi@evilbuck
+```
+
+After marketplace install, optionally symlink global bootstrap conventions
+(from a durable clone of this repo):
+
+```bash
+bun scripts/install.ts --harness omp
+```
+
+OMP (git package — local dev or pre-marketplace fallback):
 
 ```bash
 omp install git:github.com/evilbuck/buck-workflow-pi

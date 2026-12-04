@@ -139,11 +139,29 @@ OMP adds to Pi's settings:
 | Claude Code compat | Manual config | Auto-imports CLAUDE.md, settings, plugins |
 | Performance | TypeScript | Rust native layer for heavy lifting |
 
+## Plugins / marketplace
+
+Buck Workflow publishes an OMP-compatible catalog at
+`.claude-plugin/marketplace.json` (marketplace name `evilbuck`, plugin
+`buck-workflow-pi` at repo root via `package.json#omp`).
+
+```bash
+omp plugin marketplace add evilbuck/buck-workflow-pi
+omp plugin install buck-workflow-pi@evilbuck
+omp plugin marketplace list
+omp plugin list
+```
+
+Git package install remains supported for local development:
+`omp install git:github.com/evilbuck/buck-workflow-pi`. See
+[`extension-loading.md`](./extension-loading.md) and
+[`agent-install_instructions.md`](../agent-install_instructions.md#omp-oh-my-pi-ompsh).
+
 ## Other Customization
 
 | Feature | Location |
 |---|---|
-| Plugins | `omp plugin install <package-name>` |
+| Plugins | `omp plugin marketplace add …` then `omp plugin install <name>@<marketplace>` |
 | MCP integration | Via extensions |
 | Hindsight / mnemopi memory | `memory.backend` in `~/.omp/agent/config.yml` — exposes `retain` / `recall` / `reflect` (and optional `learn`) |
 | Subagents | Parallel task delegation |

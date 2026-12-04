@@ -201,32 +201,40 @@ manifest in `package.json`. OMP's `commands/` directory in this repo is a
 symlink mirror of `prompts/` — OMP discovers commands from `commands/`, Pi
 discovers them from `prompts/`.
 
-### Install
+### Install — marketplace (recommended)
 
-From git:
+From GitHub (after this catalog is on the default branch):
+
+```bash
+omp plugin marketplace add evilbuck/buck-workflow-pi
+omp plugin install buck-workflow-pi@evilbuck
+```
+
+From a local checkout (maintainer smoke before push):
+
+```bash
+omp plugin marketplace add "$(pwd)"   # OMP requires an absolute path, not "."
+omp plugin install buck-workflow-pi@evilbuck
+```
+
+Optional global bootstrap (`AGENTS.md` only — skills/commands come from the
+plugin; see `docs/extension-loading.md`):
+
+```bash
+bun scripts/install.ts --harness omp
+```
+
+### Install — git package (fallback)
 
 ```bash
 omp install git:github.com/evilbuck/buck-workflow-pi
-```
-
-From a local clone:
-
-```bash
 omp install ./buck-workflow-pi
 ```
 
-For project-scoped install (writes to `.omp/plugins/` in the repo — useful
-for teams that want to share the same plugin set without forcing it
-globally):
+Project-scoped git install (`.omp/plugins/` in the repo):
 
 ```bash
 omp install -l git:github.com/evilbuck/buck-workflow-pi
-```
-
-If/when a marketplace entry is published, install by short name:
-
-```bash
-omp install buck-workflow@buck-workflow
 ```
 
 ### Where things go
@@ -241,7 +249,8 @@ omp install buck-workflow@buck-workflow
 ### Verify
 
 ```bash
-omp list                                       # plugin appears
+omp plugin marketplace list
+omp plugin list                                # buck-workflow-pi@evilbuck (or git install name)
 # In an omp session, type /b- and confirm b-plan, b-build, etc. appear
 omp -p '/extensions'                           # shows every surface this session resolved
 ```
@@ -436,13 +445,13 @@ files; use `--dry-run` first when reconciling an existing setup. User scope
 lands under `~/.claude/`; for project-only scope, link the same skill
 directories under `.claude/skills/` in the project.
 
-### Install — via the plugin marketplace (when the marketplace entry ships)
+### Install — via the plugin marketplace
 
-Once this repo publishes a Claude Code marketplace entry:
+Claude Code and OMP share the catalog at `.claude-plugin/marketplace.json`:
 
 ```
 /plugin marketplace add evilbuck/buck-workflow-pi
-/plugin install buck-workflow@evilbuck
+/plugin install buck-workflow-pi@evilbuck
 ```
 
 Or install a local clone directly:

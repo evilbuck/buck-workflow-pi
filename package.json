@@ -20,7 +20,8 @@
     "README.md",
     "THIRD-PARTY-NOTICES.md",
     "agent-install_instructions.md",
-    "GLOBAL_OR_PROJECT-AGENTS.md"
+    "GLOBAL_OR_PROJECT-AGENTS.md",
+    ".claude-plugin"
   ],
   "keywords": [
     "pi-package",

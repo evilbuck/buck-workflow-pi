@@ -287,7 +287,14 @@ For **Pi and OMP**, the installer symlinks **bootstrap only** (`GLOBAL_OR_PROJEC
 For **Claude Code** and **OpenCode**, the installer symlinks bootstrap +
 commands + skills because these harnesses do not use Pi/OMP's package system.
 For **Codex**, it symlinks bootstrap instructions only; Buck Workflow skills
-are installed from this repository's Codex plugin marketplace.
+are installed from this repository's Codex plugin marketplace
+(`.agents/plugins/marketplace.json` → `plugins/buck-workflow/`).
+
+For **OMP** (and Claude Code marketplace install), the catalog lives at
+`.claude-plugin/marketplace.json` at the repository root and points plugins at
+`./` so `package.json#omp` supplies extensions, commands, and skills. That file
+is separate from the Codex Personal marketplace — do not repurpose
+`.agents/plugins/marketplace.json` for OMP.
 
 **Cursor** is project-scoped only — the installer detects it but does not create global symlinks.
 

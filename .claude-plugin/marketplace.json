@@ -1,0 +1,26 @@
+{
+  "name": "evilbuck",
+  "owner": {
+    "name": "Evil Buck",
+    "url": "https://github.com/evilbuck"
+  },
+  "metadata": {
+    "description": "Buck Workflow for OMP — structured AI-assisted development (plan, build, review, save)."
+  },
+  "plugins": [
+    {
+      "name": "buck-workflow-pi",
+      "source": "./",
+      "description": "Buck Workflow skills, slash commands, and OMP extensions for buck-workflow-pi at repo root.",
+      "category": "Productivity",
+      "keywords": [
+        "workflow",
+        "skills",
+        "buck",
+        "plan",
+        "review",
+        "omp"
+      ]
+    }
+  ]
+}

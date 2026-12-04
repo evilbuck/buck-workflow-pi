@@ -1,3 +1,7 @@
+- 2026-12-04 — [OMP marketplace catalog](omp-marketplace-2026-12-04.md) — completed (`.claude-plugin/marketplace.json`, vitest, docs)
+
+  - 2026-12-04 | `omp-marketplace-2026-12-04.md` | domains: [packaging, omp, docs] | topics: [marketplace, claude-plugin, evilbuck] | status: completed
+
 - 2026-11-19 — [fix-pr #74: save recovery, installer detection, and review accuracy](fix-pr-74-2026-11-19.md) — `review_pending` (3 fix loops; checks green @ 575f7b1; no independent re-review on that SHA)
 
   - 2026-11-19 | `fix-pr-74-2026-11-19.md` | domains: [tooling, testing, storage] | topics: [fix-pr, pr-74, coderabbit, b-save, guardrails] | status: review_pending
