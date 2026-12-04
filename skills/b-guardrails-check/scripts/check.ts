@@ -100,6 +100,7 @@ interface CoverageVerdict {
   patch: number | null;
   patch_threshold: number | null;
   patch_gate: GateValue;
+  output_tail?: string;
 }
 
 interface ComplexityVerdict {
@@ -574,8 +575,25 @@ interface CheckContext {
   coverageFailed: boolean;
 }
 
-function runTestSuites(ctx: CheckContext): void {
+/** PID-scoped Vitest coverage output so parallel guardrails runs do not share `.tmp`. */
+export function guardrailsCoverageReportsRoot(repoRoot: string, pid = process.pid): string {
+  return join(repoRoot, "coverage", `.guardrails-${pid}`);
+}
+
+/** When true, one `vitest run --coverage` satisfies unit and global coverage gates. */
+export function vitestUnitCoverageMerged(
+  testRunner: string | null | undefined,
+  coverageTool: string | null | undefined,
+): boolean {
+  const runner = testRunner?.trim();
+  const cov = coverageTool?.trim();
+  if (!runner || !cov || !cov.includes("--coverage")) return false;
+  return cov.startsWith(runner);
+}
+
+function runTestSuites(ctx: CheckContext, options?: { skipUnit?: boolean }): void {
   for (const suite of SUITES) {
+    if (suite.key === "unit" && options?.skipUnit) continue;
     if (ctx.enforcement[suite.gate] === "disabled") continue;
     let measurement: "pass" | "fail" | "skipped" = "skipped";
     let exitCode: number | null = null;
@@ -689,12 +707,73 @@ function runLintGate(ctx: CheckContext): void {
   });
 }
 
-function runCoverageTool(ctx: CheckContext): { lcovPath: string | null; failed: boolean } {
-  let failed = false;
-  // PID-scoped dir so parallel `guardrails:check` runs do not share Vitest's coverage/.tmp.
+interface CoverageRunResult {
+  lcovPath: string | null;
+  failed: boolean;
+}
+
+function runCoverageVitest(
+  ctx: CheckContext,
+  coverageTool: string,
+  options: { recordUnitGate: boolean },
+): CoverageRunResult {
+  const reportsRoot = guardrailsCoverageReportsRoot(ctx.dir);
   const reportsDirRel = join("coverage", `.guardrails-${process.pid}`);
-  const reportsRoot = join(ctx.dir, reportsDirRel);
   const candidate = join(reportsRoot, "lcov.info");
+  if (existsSync(reportsRoot)) rmSync(reportsRoot, { recursive: true, force: true });
+  const proc = ctx.run([
+    ...parseArgv(coverageTool),
+    "--coverage.reportsDirectory",
+    reportsRoot,
+  ]);
+  if (options.recordUnitGate) {
+    ctx.verdict.tests.unit_exit_code = proc.code;
+    if (proc.missing) {
+      ctx.diagnostics.push(`unit/coverage merge: tool not found for "${coverageTool}" — unavailable`);
+      ctx.verdict.tests.unit_gate = applyEnforcement("fail", ctx.enforcement.unit_test_gate);
+      return { lcovPath: null, failed: true };
+    }
+    if (proc.code !== 0) {
+      ctx.diagnostics.push(`coverage command failed (exit ${proc.code})`);
+      const tailOut = tail(proc.output);
+      ctx.verdict.tests.unit_output_tail = tailOut;
+      ctx.verdict.coverage.output_tail = tailOut;
+      ctx.verdict.tests.unit_gate = applyEnforcement("fail", ctx.enforcement.unit_test_gate);
+      return { lcovPath: null, failed: true };
+    }
+    ctx.verdict.tests.unit_gate = applyEnforcement("pass", ctx.enforcement.unit_test_gate);
+  } else if (proc.missing) {
+    ctx.diagnostics.push(`coverage gate: tool not found for "${coverageTool}" — unavailable`);
+    return { lcovPath: null, failed: true };
+  } else if (proc.code !== 0) {
+    ctx.diagnostics.push(`coverage command failed (exit ${proc.code})`);
+    ctx.verdict.coverage.output_tail = tail(proc.output);
+    return { lcovPath: null, failed: true };
+  }
+  if (existsSync(candidate)) return { lcovPath: candidate, failed: false };
+  ctx.diagnostics.push(
+    `coverage gate: ${reportsDirRel}/lcov.info missing after a successful coverage command — unavailable`,
+  );
+  ctx.verdict.coverage.output_tail = tail(proc.output);
+  return { lcovPath: null, failed: true };
+}
+
+function runMergedVitestCoverage(ctx: CheckContext): CoverageRunResult & { ran: boolean } {
+  const noop = { ran: false, lcovPath: null, failed: false };
+  if (ctx.enforcement.unit_test_gate === "disabled") return noop;
+  for (const eco of ctx.contract.ecosystems) {
+    if (!vitestUnitCoverageMerged(eco.test_runner, eco.coverage_tool)) continue;
+    if ((eco.coverage_format || "lcov") !== "lcov") continue;
+    return {
+      ran: true,
+      ...runCoverageVitest(ctx, eco.coverage_tool!.trim(), { recordUnitGate: true }),
+    };
+  }
+  return noop;
+}
+
+function runCoverageTool(ctx: CheckContext): CoverageRunResult {
+  let failed = false;
   for (const eco of ctx.contract.ecosystems) {
     if (!eco.coverage_tool) continue;
     if ((eco.coverage_format || "lcov") !== "lcov") {
@@ -703,26 +782,8 @@ function runCoverageTool(ctx: CheckContext): { lcovPath: string | null; failed: 
       );
       continue;
     }
-    if (existsSync(reportsRoot)) rmSync(reportsRoot, { recursive: true, force: true });
-    const proc = ctx.run([
-      ...parseArgv(eco.coverage_tool),
-      "--coverage.reportsDirectory",
-      reportsRoot,
-    ]);
-    if (proc.missing) {
-      ctx.diagnostics.push(`coverage gate: tool not found for "${eco.coverage_tool}" — unavailable`);
-      failed = true;
-      continue;
-    }
-    if (proc.code !== 0) {
-      ctx.diagnostics.push(`coverage command failed (exit ${proc.code})`);
-      failed = true;
-      continue;
-    }
-    if (existsSync(candidate)) return { lcovPath: candidate, failed: false };
-    ctx.diagnostics.push(
-      `coverage gate: ${reportsDirRel}/lcov.info missing after a successful coverage command — unavailable`,
-    );
+    const result = runCoverageVitest(ctx, eco.coverage_tool, { recordUnitGate: false });
+    if (!result.failed && result.lcovPath) return result;
     failed = true;
   }
   return { lcovPath: null, failed };
@@ -918,12 +979,21 @@ export async function runCheck({ cwd = process.cwd() }: { cwd?: string } = {}): 
     diagnostics.push("guardrails.json is v1 — run /b-init-guardrails to add lint and test gates.");
   }
 
-  runTestSuites(ctx);
-  if (enforcement.lint_gate !== "disabled") runLintGate(ctx);
-
   const needsCoverage =
     enforcement.global_ratchet !== "disabled" || enforcement.patch_gate !== "disabled";
-  const coverage = needsCoverage ? runCoverageTool(ctx) : { lcovPath: null, failed: false };
+  const merged =
+    needsCoverage && enforcement.unit_test_gate !== "disabled"
+      ? runMergedVitestCoverage(ctx)
+      : { ran: false, lcovPath: null, failed: false };
+  runTestSuites(ctx, { skipUnit: merged.ran });
+  if (enforcement.lint_gate !== "disabled") runLintGate(ctx);
+
+  const coverage =
+    !needsCoverage
+      ? { lcovPath: null, failed: false }
+      : merged.ran
+        ? { lcovPath: merged.lcovPath, failed: merged.failed }
+        : runCoverageTool(ctx);
   ctx.coverageFailed = coverage.failed;
   if (coverage.lcovPath) verdict.coverage.current = parseLcov(readFileSync(coverage.lcovPath, "utf8"));
   if (enforcement.patch_gate !== "disabled") runPatchGate(ctx, coverage.lcovPath);

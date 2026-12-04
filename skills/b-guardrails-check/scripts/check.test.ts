@@ -8,8 +8,17 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 // Variable-specifier import: the repo tsconfig (module NodeNext, no
 // allowImportingTsExtensions) rejects both "./check.ts" (TS5097) and
 // extensionless static relative imports (TS2835).
-const { parseArgv, parseLcov, parseComplexityCsv, evaluateComplexity, resolveEnforcement, applyEnforcement, runCheck } =
-  await import(join(scriptDir, "check.ts"));
+const {
+  parseArgv,
+  parseLcov,
+  parseComplexityCsv,
+  evaluateComplexity,
+  resolveEnforcement,
+  applyEnforcement,
+  runCheck,
+  vitestUnitCoverageMerged,
+  guardrailsCoverageReportsRoot,
+} = await import(join(scriptDir, "check.ts"));
 
 const FIXTURE_ROOT = join("/tmp", "guardrails-check-test-" + process.pid);
 
@@ -63,6 +72,24 @@ function baseContract(overrides: Record<string, unknown> = {}): Record<string, u
 // ---------------------------------------------------------------------------
 // parseArgv — recorded commands must run without a shell
 // ---------------------------------------------------------------------------
+
+describe("vitestUnitCoverageMerged", () => {
+  it("merges when coverage_tool extends test_runner with --coverage", () => {
+    const runner = "bun --bun vitest run";
+    const cov = "bun --bun vitest run --coverage --coverage.reporter=lcov";
+    expect(vitestUnitCoverageMerged(runner, cov)).toBe(true);
+  });
+
+  it("does not merge unrelated coverage commands", () => {
+    expect(vitestUnitCoverageMerged("bun --bun vitest run", "bun write-lcov.js")).toBe(false);
+  });
+});
+
+describe("guardrailsCoverageReportsRoot", () => {
+  it("places reports under coverage/.guardrails-<pid>", () => {
+    expect(guardrailsCoverageReportsRoot("/repo", 99)).toBe("/repo/coverage/.guardrails-99");
+  });
+});
 
 describe("parseArgv", () => {
   it("splits a simple command", () => {
