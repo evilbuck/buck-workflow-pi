@@ -692,8 +692,9 @@ function runLintGate(ctx: CheckContext): void {
 function runCoverageTool(ctx: CheckContext): { lcovPath: string | null; failed: boolean } {
   let failed = false;
   // PID-scoped dir so parallel `guardrails:check` runs do not share Vitest's coverage/.tmp.
-  const reportsDir = join("coverage", `.guardrails-${process.pid}`);
-  const candidate = join(ctx.dir, reportsDir, "lcov.info");
+  const reportsDirRel = join("coverage", `.guardrails-${process.pid}`);
+  const reportsRoot = join(ctx.dir, reportsDirRel);
+  const candidate = join(reportsRoot, "lcov.info");
   for (const eco of ctx.contract.ecosystems) {
     if (!eco.coverage_tool) continue;
     if ((eco.coverage_format || "lcov") !== "lcov") {
@@ -702,12 +703,11 @@ function runCoverageTool(ctx: CheckContext): { lcovPath: string | null; failed: 
       );
       continue;
     }
-    const reportsRoot = join(ctx.dir, reportsDir);
     if (existsSync(reportsRoot)) rmSync(reportsRoot, { recursive: true, force: true });
     const proc = ctx.run([
       ...parseArgv(eco.coverage_tool),
       "--coverage.reportsDirectory",
-      reportsDir,
+      reportsRoot,
     ]);
     if (proc.missing) {
       ctx.diagnostics.push(`coverage gate: tool not found for "${eco.coverage_tool}" — unavailable`);
@@ -721,7 +721,7 @@ function runCoverageTool(ctx: CheckContext): { lcovPath: string | null; failed: 
     }
     if (existsSync(candidate)) return { lcovPath: candidate, failed: false };
     ctx.diagnostics.push(
-      `coverage gate: ${reportsDir}/lcov.info missing after a successful coverage command — unavailable`,
+      `coverage gate: ${reportsDirRel}/lcov.info missing after a successful coverage command — unavailable`,
     );
     failed = true;
   }

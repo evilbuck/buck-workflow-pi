@@ -304,7 +304,7 @@ describe("runCheck", () => {
     expect(verdict.status).toBe("pass");
   });
 
-  it("skips the global ratchet when coverage is unmeasurable", async () => {
+  it("fails global ratchet when measured coverage is below baseline", async () => {
     const dir = fixtureRepo(
       "ratchet-regression",
       baseContract({
