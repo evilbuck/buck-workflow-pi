@@ -591,29 +591,37 @@ export function vitestUnitCoverageMerged(
   return cov.startsWith(runner);
 }
 
+function measureTestSuite(
+  ctx: CheckContext,
+  suite: (typeof SUITES)[number],
+): { measurement: "pass" | "fail" | "skipped"; exitCode: number | null } {
+  let measurement: "pass" | "fail" | "skipped" = "skipped";
+  let exitCode: number | null = null;
+  for (const eco of ctx.contract.ecosystems) {
+    const cmd = eco[suite.env];
+    if (!cmd) continue;
+    const proc = ctx.run(parseArgv(cmd));
+    if (proc.missing) {
+      ctx.diagnostics.push(`${suite.key} gate: tool not found for "${cmd}" — unavailable`);
+      if (measurement !== "pass") measurement = "fail";
+      continue;
+    }
+    exitCode = proc.code;
+    if (proc.code !== 0) {
+      measurement = "fail";
+      ctx.verdict.tests[`${suite.key}_output_tail`] = tail(proc.output);
+      break;
+    }
+    if (measurement === "skipped") measurement = "pass";
+  }
+  return { measurement, exitCode };
+}
+
 function runTestSuites(ctx: CheckContext, options?: { skipUnit?: boolean }): void {
   for (const suite of SUITES) {
     if (suite.key === "unit" && options?.skipUnit) continue;
     if (ctx.enforcement[suite.gate] === "disabled") continue;
-    let measurement: "pass" | "fail" | "skipped" = "skipped";
-    let exitCode: number | null = null;
-    for (const eco of ctx.contract.ecosystems) {
-      const cmd = eco[suite.env];
-      if (!cmd) continue;
-      const proc = ctx.run(parseArgv(cmd));
-      if (proc.missing) {
-        ctx.diagnostics.push(`${suite.key} gate: tool not found for "${cmd}" — unavailable`);
-        if (measurement !== "pass") measurement = "fail";
-        continue;
-      }
-      exitCode = proc.code;
-      if (proc.code !== 0) {
-        measurement = "fail";
-        ctx.verdict.tests[`${suite.key}_output_tail`] = tail(proc.output);
-        break;
-      }
-      if (measurement === "skipped") measurement = "pass";
-    }
+    const { measurement, exitCode } = measureTestSuite(ctx, suite);
     ctx.verdict.tests[suite.exitSlot] = exitCode;
     ctx.verdict.tests[suite.slot] = applyEnforcement(measurement, ctx.enforcement[suite.gate]);
   }
