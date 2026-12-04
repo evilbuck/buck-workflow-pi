@@ -10,7 +10,7 @@ updated: 2026-12-04
 |---|---|---|---|
 | 1 | plan-omp-marketplace.md | done | cacdc6c |
 
-**Blocker noted:** Cursor client returned “Subagents are not implemented” for `Task`; orchestrator executed the run machine inline.
+**Harness note:** This run used Cursor’s host `Task` tool, which returned “Subagents are not implemented by this client” — not an OMP limitation. OMP supports subagents via `task()`; a native OMP orchestrator should dispatch stage/run workers instead of inlining.
 
 **Verification:** `npx vitest run scripts/omp-marketplace.test.ts` (2/2 pass); `omp plugin marketplace add "$PWD"` succeeds.
 

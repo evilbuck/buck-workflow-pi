@@ -317,8 +317,12 @@ describe("runCheck", () => {
     writeFileSync(
       join(dir, "write-lcov.js"),
       "const fs = require('fs');\n" +
-        "fs.mkdirSync('coverage', { recursive: true });\n" +
-        "fs.writeFileSync('coverage/lcov.info', 'TN:\\nSF:a.js\\nDA:1,1\\nDA:2,0\\nLF:2\\nLH:1\\nend_of_record\\n');\n",
+        "const path = require('path');\n" +
+        "const args = process.argv.slice(2);\n" +
+        "const flag = args.indexOf('--coverage.reportsDirectory');\n" +
+        "const reportsDir = flag >= 0 && args[flag + 1] ? args[flag + 1] : 'coverage';\n" +
+        "fs.mkdirSync(reportsDir, { recursive: true });\n" +
+        "fs.writeFileSync(path.join(reportsDir, 'lcov.info'), 'TN:\\nSF:a.js\\nDA:1,1\\nDA:2,0\\nLF:2\\nLH:1\\nend_of_record\\n');\n",
     );
     const verdict = await runCheck({ cwd: dir });
     expect(verdict.coverage.current).toBe(50);

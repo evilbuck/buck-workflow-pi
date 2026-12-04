@@ -18,7 +18,7 @@
  * - Exits 1 on a malformed guardrails.json with a clear error.
  */
 
-import { existsSync, readFileSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -691,7 +691,9 @@ function runLintGate(ctx: CheckContext): void {
 
 function runCoverageTool(ctx: CheckContext): { lcovPath: string | null; failed: boolean } {
   let failed = false;
-  const candidate = join(ctx.dir, "coverage", "lcov.info");
+  // PID-scoped dir so parallel `guardrails:check` runs do not share Vitest's coverage/.tmp.
+  const reportsDir = join("coverage", `.guardrails-${process.pid}`);
+  const candidate = join(ctx.dir, reportsDir, "lcov.info");
   for (const eco of ctx.contract.ecosystems) {
     if (!eco.coverage_tool) continue;
     if ((eco.coverage_format || "lcov") !== "lcov") {
@@ -700,8 +702,13 @@ function runCoverageTool(ctx: CheckContext): { lcovPath: string | null; failed: 
       );
       continue;
     }
-    if (existsSync(candidate)) unlinkSync(candidate);
-    const proc = ctx.run(parseArgv(eco.coverage_tool));
+    const reportsRoot = join(ctx.dir, reportsDir);
+    if (existsSync(reportsRoot)) rmSync(reportsRoot, { recursive: true, force: true });
+    const proc = ctx.run([
+      ...parseArgv(eco.coverage_tool),
+      "--coverage.reportsDirectory",
+      reportsDir,
+    ]);
     if (proc.missing) {
       ctx.diagnostics.push(`coverage gate: tool not found for "${eco.coverage_tool}" — unavailable`);
       failed = true;
@@ -713,7 +720,9 @@ function runCoverageTool(ctx: CheckContext): { lcovPath: string | null; failed: 
       continue;
     }
     if (existsSync(candidate)) return { lcovPath: candidate, failed: false };
-    ctx.diagnostics.push("coverage gate: coverage/lcov.info missing after a successful coverage command — unavailable");
+    ctx.diagnostics.push(
+      `coverage gate: ${reportsDir}/lcov.info missing after a successful coverage command — unavailable`,
+    );
     failed = true;
   }
   return { lcovPath: null, failed };
