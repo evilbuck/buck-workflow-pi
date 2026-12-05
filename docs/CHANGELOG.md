@@ -6,6 +6,7 @@ User-facing changes to Buck Workflow. This record starts with changes integrated
 
 ### Added
 
+- **OMP marketplace catalog at repo root.** `.claude-plugin/marketplace.json` (`evilbuck` / `buck-workflow-pi@evilbuck`), Vitest contract (`scripts/omp-marketplace.test.ts`), and marketplace-first install docs for OMP.
 - **`/b-refactor` removes one piece of accidental complexity per run.** Targeted path, symbol, or smell — or one found candidate. Behavior stays pinned. Each run is one PR-sized diff; the night loop is the caller. Next step is `/b-review`.
 
 ### Changed
@@ -18,6 +19,7 @@ User-facing changes to Buck Workflow. This record starts with changes integrated
 
 ### Fixed
 
+- **Guardrails runs one merged Vitest coverage pass for unit and ratchet gates.** When `coverage_tool` extends `test_runner` with `--coverage`, the runner uses a PID-scoped reports directory instead of serial full-suite runs that could SIGTERM each other.
 - **SQL save-attempt binding preserves immutable memory provenance.** `remember` now attaches existing memory tags instead of updating `memories.context`, which PostgreSQL correctly rejects. Identical save/correction retries reuse the same active memory id across attempts; the supervisor reconstructs receipt ids from project-scoped tag membership. No schema migration or trigger weakening is required.
 - **A finished Buck-loop build goes to review.** Session outcome `ok` no longer classifies an open acceptance box or an ambiguous scan as a repair lift. Review is the check that the build finished. Iterate, docs, and save misses still use the lift.
 

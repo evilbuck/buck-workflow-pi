@@ -4,7 +4,7 @@ date: 2026-12-04
 subject: 2026-12-04.omp-marketplace
 topics: [omp, marketplace, plugins, install, docs]
 informs: [plan-omp-marketplace.md]
-artifacts: [plan-omp-marketplace.md]
+artifacts: [plan-omp-marketplace.md, review-omp-marketplace.md, orchestration.md]
 lifecycle_schema: 1
 lifecycle_revision: 1
 lifecycle_last_transition: close-verified
@@ -17,7 +17,9 @@ that path obvious in README and install docs.
 
 ## Artifacts
 
-- [plan-omp-marketplace.md](plan-omp-marketplace.md) — implementation plan (active)
+- [plan-omp-marketplace.md](plan-omp-marketplace.md) — implementation plan (completed)
+- [review-omp-marketplace.md](review-omp-marketplace.md) — review pass
+- [orchestration.md](orchestration.md) — full-orchestration trace
 
 ## Evidence (planning)
 

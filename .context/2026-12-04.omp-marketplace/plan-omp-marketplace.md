@@ -6,7 +6,7 @@ topics: [omp, marketplace, plugins, install, docs, packaging]
 research: []
 iterations: []
 spec: []
-memory: []
+memory: [omp-marketplace-2026-12-04.md]
 ---
 
 # Plan: OMP marketplace publishing for buck-workflow-pi

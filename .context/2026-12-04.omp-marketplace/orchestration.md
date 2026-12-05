@@ -8,10 +8,12 @@ updated: 2026-12-04
 
 | Run | Slice | Stage | Evidence |
 |---|---|---|---|
-| 1 | plan-omp-marketplace.md | done | cacdc6c |
+| 1 | plan-omp-marketplace.md | done | b4b901c…09de4b2 (impl); 1fa1b5c (context checkpoint) |
 
-**Harness note:** This run used Cursor’s host `Task` tool, which returned “Subagents are not implemented by this client” — not an OMP limitation. OMP supports subagents via `task()`; a native OMP orchestrator should dispatch stage/run workers instead of inlining.
+**Commits (feature branch):** `b4b901c` marketplace catalog + vitest + docs; `a2d0a8d`–`09de4b2` guardrails merged single `vitest --coverage` run (ratchet reliability on this tree).
 
-**Verification:** `npx vitest run scripts/omp-marketplace.test.ts` (2/2 pass); `omp plugin marketplace add "$PWD"` succeeds.
+**Harness note:** Cursor `Task` returned “Subagents are not implemented”; OMP should use `task()` for stage/run workers.
 
-Re-detect: outer edge `done` after commit on tip.
+**Verification:** `npx vitest run scripts/omp-marketplace.test.ts` (2/2); `omp plugin marketplace add "$(pwd)"`; `bun run guardrails:check` → `status: pass`, `coverage.current` 86.9.
+
+Re-detect: outer edge `done`; subject `close-verified`; `/b-save` metadata + `/b-commit` for `.context/` checkpoint on this branch.
