@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
+import { KeybindingsManager, TUI_KEYBINDINGS } from "@mariozechner/pi-tui";
 import { BUCK_STAGE_KEYS, parseBuckModels } from "../omp-models.js";
-import type { ProfileEditorOutcome, ProfileEditorRunInput, ProfileEditorState } from "./model-picker.js";
+import type { ModelPickerHost, ProfileEditorOutcome, ProfileEditorRunInput, ProfileEditorState } from "./model-picker.js";
+import { loadPiPickerTui } from "./pi-tui.js";
 import { wireBuckModels } from "./index.js";
 
 const dirs: string[] = [];
@@ -83,6 +85,44 @@ function stageIds(scope: "project" | "global"): string[][] {
 
 
 describe("/buck-models", () => {
+  it("honors Pi terminal rows and configured raw cancel keys in the default editor", async () => {
+    const registerCommand = vi.fn();
+    wireBuckModels({ registerCommand } as unknown as ExtensionAPI, { loadPickerTui: loadPiPickerTui });
+    const cwd = tempDir();
+    const h = commandHarness({
+      selects: ["Project (.omp/config.yml)", "Create or edit a profile", "Create a new profile"],
+      inputs: ["work"],
+    });
+    const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
+    const keys = new KeybindingsManager(TUI_KEYBINDINGS, { "tui.select.cancel": "ctrl+x" });
+    const terminal = { rows: 8 };
+    let small: string[] = [];
+    let large: string[] = [];
+    const custom: NonNullable<ModelPickerHost["custom"]> = (factory) => new Promise((done, reject) => {
+      let cancelled = false;
+      Promise.resolve(factory({ terminal, requestRender() {} }, theme, keys, (outcome) => {
+        cancelled = true;
+        done(outcome);
+      })).then((editor) => {
+        small = editor.render(80);
+        terminal.rows = 24;
+        large = editor.render(80);
+        editor.handleInput("g");
+        expect(editor.render(80).join("\n")).toContain("filter: g");
+        editor.handleInput("\x18");
+        if (!cancelled) throw new Error("The configured Pi cancel key did not close the picker");
+      }).catch(reject);
+    });
+
+    await registeredHandler({ registerCommand } as unknown as ExtensionAPI)("", {
+      ...h.ctx, cwd, ui: { ...h.ctx.ui, custom },
+    });
+    expect(small.join("\n")).toContain("Resize to at least");
+    expect(large.join("\n")).toContain("CATALOG");
+    expect(h.confirm).not.toHaveBeenCalled();
+    expect(existsSync(join(cwd, ".omp", "config.yml"))).toBe(false);
+  });
+
   it("creates and activates a project profile across all twelve stages while preserving unrelated YAML", async () => {
     const cwd = tempDir();
     mkdirSync(join(cwd, ".omp"), { recursive: true });

@@ -6,6 +6,7 @@ import {
   candidatesFromSelection,
   createProfileEditor,
   deriveStageUpdates,
+  loadOmpPickerTui,
   type ProfileEditorOutcome,
   seedProfileEditorState,
   stageModelChoices,
@@ -173,6 +174,9 @@ const KEY = {
   ctrlT: "\x14",
 } as const;
 
+const keybindings = KeybindingsManager.inMemory();
+const pickerTui = await loadOmpPickerTui(keybindings);
+
 function makeEditor(overrides: {
   baselines?: Partial<Record<BuckStageKey, BuckStageConfig>>;
   ownerships?: Partial<Record<BuckStageKey, string>>;
@@ -193,13 +197,13 @@ function makeEditor(overrides: {
     ownerships,
     available: overrides.available ?? ["openai/gpt", "anthropic/claude"],
     theme,
-    keybindings: KeybindingsManager.inMemory(),
+    keybindings,
     done: (outcome) => {
       outcomes.push(outcome);
     },
     requestRender: () => {},
     terminalRows: overrides.terminalRows,
-  });
+  }, pickerTui);
   return { component, outcomes, state };
 }
 

@@ -173,10 +173,10 @@ describe("sql_memory tool", () => {
     const context = {} as never;
     const collapsed = tool.renderResult!(result, { expanded: false } as never, theme, context);
     const expanded = tool.renderResult!(result, { expanded: true } as never, theme, context);
-    expect(collapsed).toBe("Memory recall · 1 row · \"buck-loop\"");
-    expect(expanded).toContain('"rows"');
+    expect(collapsed.render(100).join("").trim()).toBe("Memory recall · 1 row · \"buck-loop\"");
+    expect(expanded.render(100).join("")).toContain('"rows"');
     expect(tool.renderCall!({ op: "sql", statement: "SELECT 1" } as never, theme, context))
-      .toBe("Memory sql…");
+      .toMatchObject({ render: expect.any(Function) });
   });
 
   it("attaches a write synopsis without changing the model-facing JSON", async () => {

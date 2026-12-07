@@ -11,11 +11,6 @@
  * draft/baseline comparison in `deriveStageUpdates` is the partial-write
  * boundary: untouched categories never materialize a write.
  */
-import type { KeyEvent } from "@oh-my-pi/pi-tui";
-import { decodeInput } from "@oh-my-pi/pi-tui/driver/input/decoder";
-import { truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
-import type { KeybindingsManager } from "@oh-my-pi/pi-coding-agent/config/keybindings/keybindings";
-import { fuzzyFilter } from "@oh-my-pi/pi-coding-agent/utils/fuzzy";
 import {
   BUCK_STAGE_KEYS,
   type BuckModelCandidate,
@@ -35,13 +30,79 @@ export interface ModelPickerTheme {
   bold(text: string): string;
 }
 
+type PickerAction = "tui.select.cancel" | "tui.select.confirm" | "tui.select.up" | "tui.select.down"
+  | "tui.editor.deleteCharBackward";
+type PickerKeybindings = { matchesId(id: string, action: PickerAction): boolean }
+  | { matches(raw: string, action: PickerAction): boolean };
+
+interface PickerKey {
+  id: string | undefined;
+  raw: string;
+  text?: string;
+}
+
+interface PickerTui {
+  pressedKeys(data: string): PickerKey[];
+  truncate(text: string, width: number, pad?: boolean): string;
+  visibleWidth(text: string): number;
+  fuzzyFilter<T>(items: T[], query: string, key: (item: T) => string): T[];
+}
+
+export type LoadPickerTui = (keybindings: PickerKeybindings) => PickerTui | Promise<PickerTui>;
+
+type RawPickerTui = Pick<PickerTui, "visibleWidth" | "fuzzyFilter"> & {
+  truncateToWidth(text: string, width: number, ellipsis?: undefined, pad?: boolean): string;
+  parseKey(raw: string): string | undefined;
+  isKeyRelease(raw: string): boolean;
+  decodePrintableKey(raw: string): string | undefined;
+};
+
+export function rawPickerTui(tui: RawPickerTui): PickerTui {
+  return {
+    truncate: (text, width, pad) => tui.truncateToWidth(text, width, undefined, pad),
+    visibleWidth: tui.visibleWidth,
+    fuzzyFilter: tui.fuzzyFilter,
+    pressedKeys: (raw) => tui.isKeyRelease(raw) ? [] : [{
+      id: tui.parseKey(raw),
+      raw,
+      text: tui.decodePrintableKey(raw) ?? (/^[!-~]$/.test(raw) ? raw : undefined),
+    }],
+  };
+}
+
+export interface ProfileEditorView {
+  render(width: number): string[];
+  invalidate(): void;
+  handleInput(data: string): void;
+}
+
+export async function loadOmpPickerTui(keybindings: PickerKeybindings): Promise<PickerTui> {
+  // OMP 18 provides raw-input helpers at the package root; only OMP 19 has these subpaths.
+  if ("matchesId" in keybindings) {
+    const [{ decodeInput }, { truncate, visibleWidth }, { fuzzyFilter }] = await Promise.all([
+      import("@oh-my-pi/pi-tui/driver/input/decoder"),
+      import("@oh-my-pi/pi-tui/text/width"),
+      import("@oh-my-pi/pi-coding-agent/utils/fuzzy"),
+    ]);
+    return {
+      truncate: (text, width, pad) => truncate(text, width, undefined, pad),
+      visibleWidth,
+      fuzzyFilter,
+      pressedKeys: (data) => decodeInput(data).flatMap((event) =>
+        event.type === "key" && event.key.kind !== "release" ? [event.key] : []),
+    };
+  }
+  // The raw-key manager identifies the OMP 18 API, which the OMP 19 types no longer describe.
+  return rawPickerTui(await import("@oh-my-pi/pi-tui") as unknown as RawPickerTui);
+}
+
 export interface ModelPickerHost {
   custom?: <T>(factory: (
-    host: { requestRender(): void; size(): { columns: number; rows: number } },
+    host: { requestRender(): void; size?(): { rows: number }; terminal?: { rows?: number } },
     theme: ModelPickerTheme,
-    keybindings: KeybindingsManager,
+    keybindings: PickerKeybindings,
     done: (result: T) => void,
-  ) => { render(width: number): string[]; invalidate(): void; handleInput?(data: string): void }, options?: {
+  ) => ProfileEditorView | Promise<ProfileEditorView>, options?: {
     // Overlay mount keeps host-global chords (e.g. ctrl+t) from being consumed pre-focus.
     overlay?: boolean;
   }) => Promise<T>;
@@ -180,16 +241,10 @@ export interface ProfileEditorHost {
   ownerships: Record<BuckStageKey, string>;
   available: readonly string[];
   theme: ModelPickerTheme;
-  keybindings: KeybindingsManager;
+  keybindings: PickerKeybindings;
   done(outcome: ProfileEditorOutcome): void;
   requestRender(): void;
   terminalRows?(): number | undefined;
-}
-
-/** Presses (and auto-repeats) in one chunk of raw terminal input; releases and non-key input are dropped. */
-function pressedKeys(data: string): KeyEvent[] {
-  return decodeInput(data).flatMap((event) =>
-    event.type === "key" && event.key.kind !== "release" ? [event.key] : []);
 }
 
 function cloneDrafts(drafts: ProfileDrafts): ProfileDrafts {
@@ -212,14 +267,18 @@ function wrapIndex(index: number, length: number): number {
   return ((index % length) + length) % length;
 }
 
-export function createProfileEditor(input: ProfileEditorHost): {
-  render(width: number): string[];
-  invalidate(): void;
-  handleInput(data: string): void;
-} {
+export function createProfileEditor(
+  input: ProfileEditorHost,
+  { pressedKeys, truncate, visibleWidth, fuzzyFilter }: PickerTui,
+): ProfileEditorView {
   const state = input.state;
   let finished = false;
   let lastWidth = MIN_EDITOR_WIDTH;
+  const { keybindings } = input;
+  const matches = (key: PickerKey, action: PickerAction) =>
+    "matchesId" in keybindings
+      ? key.id !== undefined && keybindings.matchesId(key.id, action)
+      : keybindings.matches(key.raw, action);
 
   const emit = (outcome: ProfileEditorOutcome): void => {
     if (finished) return;
@@ -245,7 +304,7 @@ export function createProfileEditor(input: ProfileEditorHost): {
     );
 
   const cell = (text: string, width: number): string =>
-    truncate(text, width, "…", true);
+    truncate(text, width, true);
 
   const tabStrip = (width: number): string => {
     const parts = EDITOR_TAB_LABELS.map((label, index) =>
@@ -378,7 +437,7 @@ export function createProfileEditor(input: ProfileEditorHost): {
     return lines.slice(0, limit).map((line) => truncate(line, width));
   };
 
-  const handleTabNav = (key: KeyEvent): boolean => {
+  const handleTabNav = (key: PickerKey): boolean => {
     if (key.id === "tab") {
       state.tab = wrapIndex(state.tab + 1, EDITOR_TAB_LABELS.length);
       input.requestRender();
@@ -392,21 +451,21 @@ export function createProfileEditor(input: ProfileEditorHost): {
     return false;
   };
 
-  const handleThinking = (key: KeyEvent): boolean => {
+  const handleThinking = (key: PickerKey): boolean => {
     if (state.tab >= SAVE_TAB || key.id !== "ctrl+t") return false;
     emit({ kind: "thinking-request", stage: stageKey(), resume: cloneState(state) });
     return true;
   };
 
-  const handleSaveTab = (key: KeyEvent): boolean => {
-    if (!input.keybindings.matchesId(key.id, "tui.select.confirm") && key.id !== "space") {
+  const handleSaveTab = (key: PickerKey): boolean => {
+    if (!matches(key, "tui.select.confirm") && key.id !== "space") {
       return false;
     }
     emit({ kind: "submit", drafts: cloneDrafts(state.drafts) });
     return true;
   };
 
-  const handleColumnNav = (key: KeyEvent): boolean => {
+  const handleColumnNav = (key: PickerKey): boolean => {
     const view = state.views[stageKey()];
     if (key.id === "left") {
       view.focus = "selected";
@@ -418,8 +477,8 @@ export function createProfileEditor(input: ProfileEditorHost): {
       input.requestRender();
       return true;
     }
-    const up = input.keybindings.matchesId(key.id, "tui.select.up");
-    const down = input.keybindings.matchesId(key.id, "tui.select.down");
+    const up = matches(key, "tui.select.up");
+    const down = matches(key, "tui.select.down");
     if (!up && !down) return false;
     const delta = up ? -1 : 1;
     if (view.focus === "selected") {
@@ -433,8 +492,8 @@ export function createProfileEditor(input: ProfileEditorHost): {
     return true;
   };
 
-  const handleToggle = (event: KeyEvent): boolean => {
-    const isToggle = event.id === "space" || input.keybindings.matchesId(event.id, "tui.select.confirm");
+  const handleToggle = (event: PickerKey): boolean => {
+    const isToggle = event.id === "space" || matches(event, "tui.select.confirm");
     if (!isToggle) return false;
     const key = stageKey();
     const view = state.views[key];
@@ -464,9 +523,9 @@ export function createProfileEditor(input: ProfileEditorHost): {
     return true;
   };
 
-  const handleQueryEdit = (key: KeyEvent): boolean => {
+  const handleQueryEdit = (key: PickerKey): boolean => {
     const view = state.views[stageKey()];
-    if (input.keybindings.matchesId(key.id, "tui.editor.deleteCharBackward")) {
+    if (matches(key, "tui.editor.deleteCharBackward")) {
       view.query = view.query.slice(0, -1);
       view.catalogCursor = 0;
       input.requestRender();
@@ -480,8 +539,8 @@ export function createProfileEditor(input: ProfileEditorHost): {
     return true;
   };
 
-  const handleKey = (key: KeyEvent): void => {
-    if (input.keybindings.matchesId(key.id, "tui.select.cancel")) {
+  const handleKey = (key: PickerKey): void => {
+    if (matches(key, "tui.select.cancel")) {
       emit({ kind: "cancel" });
       return;
     }

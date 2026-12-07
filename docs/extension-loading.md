@@ -156,7 +156,7 @@ buck-workflow-pi/
 
 ### Extension contents
 
-`extensions/index.ts` is the single manifest entry; its default export composes every wired subsystem:
+OMP loads `extensions/index.ts`; Pi loads `extensions/pi-entry.ts`. Both use the same command and hook registration. Only the Pi entry imports Pi's TUI helpers.
 
 1. **Named Buck model routing** (`interactive-model-switch.ts`, `omp-models.ts`) — resolves the active `buckModels` profile stage for mapped interactive Buck commands, picks an available configured id via Jev (uniform random on no answer), applies the stage thinking level, restores on `agent_end`, and refuses instead of using the host model. `/buck-models` (`buck-models/`) edits the profiles.
 2. **TPS tracker** (`tps-tracker.ts`) — Token-per-second tracking during model generation.

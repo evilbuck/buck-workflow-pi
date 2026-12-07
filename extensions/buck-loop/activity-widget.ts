@@ -46,6 +46,7 @@ export function createActivityCard(ui: ActivityCardUI, profile: Profile): Activi
   let repaint = (): void => {};
   let stopLoader = (): void => {};
   ui.setWidget?.(KEY, (host: { requestRender(): void }) => {
+    if (disposed) return { render: () => [] };
     let frame = 0;
     const timer = setInterval(() => {
       frame = (frame + 1) % SPINNER_FRAMES.length;

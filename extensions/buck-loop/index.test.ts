@@ -144,6 +144,19 @@ describe("live card", () => {
     h.card.dispose();
   });
 
+  it("does not start a timer if the host mounts an already disposed card", () => {
+    vi.useFakeTimers();
+    const host = { requestRender: vi.fn() };
+    const setWidget = vi.fn<NonNullable<ActivityCardUI["setWidget"]>>();
+    const card = createActivityCard({ setWidget, notify: vi.fn() }, "standard");
+    const mount = setWidget.mock.calls[0]?.[1];
+    if (!mount) throw new Error("Expected the card to register a widget factory");
+
+    card.dispose();
+    expect(mount(host).render(80)).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("notifies the operator on success and failure without rendering", () => {
     const notify = vi.fn();
     const card = createActivityCard({ setWidget: () => {}, notify }, "standard");

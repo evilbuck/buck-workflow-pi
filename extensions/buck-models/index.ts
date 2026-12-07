@@ -4,6 +4,8 @@ import { parse } from "yaml";
 import {
   createProfileEditor,
   deriveStageUpdates,
+  loadOmpPickerTui,
+  type LoadPickerTui,
   seedProfileEditorState,
   type ModelPickerHost,
   type ProfileEditorOutcome,
@@ -61,6 +63,7 @@ export interface BuckModelsDeps {
   readText?: (path: string) => string;
   writeScope?: typeof writeBuckModelsScope;
   runProfileEditor?: (input: ProfileEditorRunInput) => Promise<ProfileEditorOutcome | null>;
+  loadPickerTui?: LoadPickerTui;
   readDoctorLoad?: (cwd: string) => {
     project: BuckModelsConfig | null;
     globalConfig: BuckModelsConfig | null;
@@ -324,20 +327,23 @@ function liveModelIds(ctx: BuckModelsContext): string[] | null {
   }
 }
 
-function defaultProfileEditor(ui: BuckModelsUI): NonNullable<BuckModelsDeps["runProfileEditor"]> {
+function defaultProfileEditor(
+  ui: BuckModelsUI,
+  loadPickerTui: LoadPickerTui = loadOmpPickerTui,
+): NonNullable<BuckModelsDeps["runProfileEditor"]> {
   return async (input: ProfileEditorRunInput) => {
     if (!ui.custom) {
       ui.notify("/buck-models needs a profile editor. This host UI cannot show one.", "error");
       return null;
     }
-    return ui.custom((tui, theme, keybindings, done) => createProfileEditor({
+    return ui.custom(async (tui, theme, keybindings, done) => createProfileEditor({
       ...input,
       theme,
       keybindings,
       done,
       requestRender: () => tui.requestRender(),
-      terminalRows: () => tui.size().rows,
-    }), { overlay: true });
+      terminalRows: () => tui.size?.().rows ?? tui.terminal?.rows,
+    }, await loadPickerTui(keybindings)), { overlay: true });
   };
 }
 
@@ -420,7 +426,7 @@ async function collectInteractiveContext(
     scope,
     project,
     globalConfig,
-    runEditor: deps.runProfileEditor ?? defaultProfileEditor(ui),
+    runEditor: deps.runProfileEditor ?? defaultProfileEditor(ui, deps.loadPickerTui),
   };
 }
 
