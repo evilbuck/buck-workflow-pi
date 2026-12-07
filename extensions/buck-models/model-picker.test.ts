@@ -1,10 +1,12 @@
-import { KeybindingsManager, TUI_KEYBINDINGS, visibleWidth } from "@mariozechner/pi-tui";
+import { KeybindingsManager } from "@oh-my-pi/pi-coding-agent/config/keybindings/keybindings";
+import { visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { describe, expect, it } from "vitest";
 import { BUCK_STAGE_KEYS, type BuckStageConfig, type BuckStageKey, type BuckThinking } from "../omp-models.js";
 import {
   candidatesFromSelection,
   createProfileEditor,
   deriveStageUpdates,
+  loadOmpPickerTui,
   type ProfileEditorOutcome,
   seedProfileEditorState,
   stageModelChoices,
@@ -172,6 +174,9 @@ const KEY = {
   ctrlT: "\x14",
 } as const;
 
+const keybindings = KeybindingsManager.inMemory();
+const pickerTui = await loadOmpPickerTui(keybindings);
+
 function makeEditor(overrides: {
   baselines?: Partial<Record<BuckStageKey, BuckStageConfig>>;
   ownerships?: Partial<Record<BuckStageKey, string>>;
@@ -192,13 +197,13 @@ function makeEditor(overrides: {
     ownerships,
     available: overrides.available ?? ["openai/gpt", "anthropic/claude"],
     theme,
-    keybindings: new KeybindingsManager(TUI_KEYBINDINGS),
+    keybindings,
     done: (outcome) => {
       outcomes.push(outcome);
     },
     requestRender: () => {},
     terminalRows: overrides.terminalRows,
-  });
+  }, pickerTui);
   return { component, outcomes, state };
 }
 
