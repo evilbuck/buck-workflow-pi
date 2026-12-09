@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { rmSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -182,6 +183,46 @@ describe("file storage adapter", () => {
     const next = revision(key, new TextEncoder().encode("after-recovery"), first.revision);
     await recovered.writeBatch([next]);
     expect((await recovered.read(key))?.revision).toBe(next.revision);
+  });
+  it("lines a sibling instance in one process up behind a held lock instead of contending for the lock file", async () => {
+    const { store, root } = await fixture();
+    const batch = Array.from({ length: 20 }, (_, index) => revision(
+      { projectId: "p", subjectId: "s", kind: "plan", logicalName: `held-${index}.md`, branchId: "branch-a" }, new TextEncoder().encode(`held-${index}`), null,
+    ));
+    const held = store.writeBatch(batch);
+    await waitForWriter(root);
+    // A zero budget never waits for the lock file, so only the in-process queue shared with the holder lets this write through.
+    const sibling = new FileStorageStore({ root: join(root, "state"), editableRoot: join(root, "context"), lockTimeoutMs: 0 });
+    const extra = revision({ ...batch[0]!.key, logicalName: "sibling.md" }, new TextEncoder().encode("sibling"), null);
+    await Promise.all([held, sibling.writeBatch([extra])]);
+    expect(new TextDecoder().decode((await sibling.read(extra.key))?.bytes)).toBe("sibling");
+    await expect(readFile(join(root, "state", ".lock"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+  it("refuses to commit and keeps the replacement lock when its own lock is replaced mid-write", async () => {
+    const { store, root } = await fixture();
+    const lockPath = join(root, "state", ".lock");
+    const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
+    const first = revision(key, new TextEncoder().encode("first"), null);
+    await store.writeBatch([first]);
+    const next = revision(key, new TextEncoder().encode("uncommitted"), first.revision);
+    // Swaps the lock while the store is inside its critical section, the state an evicted live holder is left in.
+    let replaced = false;
+    const item = { ...next, get source() { if (!replaced) { replaced = true; rmSync(lockPath, { force: true }); writeFileSync(lockPath, "999999\n"); } return next.source; } };
+    await expect(store.writeBatch([item])).rejects.toThrow(/lock lost/);
+    expect(replaced).toBe(true);
+    expect(await readFile(lockPath, "utf8")).toBe("999999\n");
+    expect((await store.read(key))?.revision).toBe(first.revision);
+  });
+  it("leaves the projection stamp untouched when interrupted-generation recovery owns nothing to project", async () => {
+    const { store, root } = await fixture();
+    const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
+    await store.writeBatch([revision(key, new TextEncoder().encode("committed"), null)]);
+    // The editable path belongs to another key, so recovery re-projects nothing and has no change to persist.
+    const stamp = '{"owners":{"plan.md":"another-key"}}\n';
+    await writeFile(join(root, "state", "projections.json"), stamp);
+    await writeFile(join(root, "state", "manifest.next"), "{\"generation\":99,\"current\":{}}\n");
+    await new FileStorageStore({ root: join(root, "state"), editableRoot: join(root, "context") }).read(key);
+    expect(await readFile(join(root, "state", "projections.json"), "utf8")).toBe(stamp);
   });
   it("restores a committed projection instead of treating an unfinished projection as a user edit", async () => {
     const { store, root } = await fixture();

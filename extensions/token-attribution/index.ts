@@ -12,6 +12,8 @@ import { buildTokenReport } from "./report.js";
 import { flushConfiguredRetains } from "../../skills/_shared/storage/consumers.js";
 
 const IDENTITY_ENTRY = "buck.token-attribution.identity";
+// OMP allows 2s for shutdown hooks. Leave headroom for host cleanup.
+const SHUTDOWN_DRAIN_MS = 1_000;
 
 type SessionContext = Pick<ExtensionContext, "cwd" | "sessionManager" | "ui">;
 
@@ -255,6 +257,7 @@ export function wire(pi: ExtensionAPI, options: TokenAttributionWireOptions = {}
   let commandRegistered = false;
   let cachedIdentity: { cwd: string; headKey: string; identity: GitIdentity } | null = null;
   const artifactCursors: ArtifactScanCursors = new Map();
+  let scanTail = Promise.resolve();
 
   const database = (): AttributionDatabase => {
     ledger ??= new AttributionDatabase(options.databasePath);
@@ -279,11 +282,21 @@ export function wire(pi: ExtensionAPI, options: TokenAttributionWireOptions = {}
     lastIdentityKey = key;
   };
 
-  const scanNested = async (ctx: SessionContext, identity: GitIdentity): Promise<void> => {
-    const sessionFile = ctx.sessionManager.getSessionFile?.();
-    if (sessionFile) {
-      await scanSessionArtifacts(database(), sessionFile, identity, artifactCursors);
+  const warn = (ctx: SessionContext, error: unknown): void => {
+    ctx.ui.notify(`Token attribution persistence failed: ${error instanceof Error ? error.message : String(error)}`, "warning");
+  };
+
+  const scanAndFlush = async (sessionFile: string | null | undefined, identity: GitIdentity): Promise<void> => {
+    try {
+      if (sessionFile) await scanSessionArtifacts(database(), sessionFile, identity, artifactCursors);
+    } finally {
+      // A rejected insert is retained by the ledger; report it once at a drain.
+      await ledger?.flush();
     }
+  };
+
+  const reportFailures = (ctx: SessionContext, results: PromiseSettledResult<unknown>[]): void => {
+    for (const result of results) if (result.status === "rejected") warn(ctx, result.reason);
   };
 
   const registerReportCommand = (): void => {
@@ -297,6 +310,7 @@ export function wire(pi: ExtensionAPI, options: TokenAttributionWireOptions = {}
       handler: async (args, ctx) => {
         try {
           const identity = await identityFor(ctx.cwd);
+          await scanTail;
           const report = await buildTokenReport(database(), ctx.cwd, identity.projectKey, args);
           ctx.ui.notify(report, "info");
         } catch (error) {
@@ -333,12 +347,9 @@ export function wire(pi: ExtensionAPI, options: TokenAttributionWireOptions = {}
         sessionId,
         identity,
       );
-      if (record) await database().insert(record);
-      await scanNested(ctx, identity);
-      await ledger?.flush();
-      await flushConfiguredRetains();
+      if (record) void database().insert(record).catch(() => undefined); // Observed by flush/close.
     } catch (error) {
-      ctx.ui.notify(`Token attribution persistence failed: ${error instanceof Error ? error.message : String(error)}`, "warning");
+      warn(ctx, error);
     }
   });
 
@@ -346,20 +357,29 @@ export function wire(pi: ExtensionAPI, options: TokenAttributionWireOptions = {}
     try {
       const identity = await identityFor(ctx.cwd);
       persistIdentity(identity);
-      await scanNested(ctx, identity);
-      await ledger?.flush();
-      await flushConfiguredRetains();
+      const sessionFile = ctx.sessionManager.getSessionFile?.();
+      // Serialize scans against one cursor map, but don't block OMP on the store.
+      scanTail = scanTail.then(async () => {
+        reportFailures(ctx, await Promise.allSettled([scanAndFlush(sessionFile, identity), flushConfiguredRetains()]));
+      });
     } catch (error) {
-      ctx.ui.notify(`Token attribution persistence failed: ${error instanceof Error ? error.message : String(error)}`, "warning");
+      warn(ctx, error);
     }
   });
 
   pi.on("session_shutdown", async (_event, ctx) => {
-    const results = await Promise.allSettled([ledger?.close(), flushConfiguredRetains()]);
-    for (const result of results) {
-      if (result.status !== "rejected") continue;
-      const error: unknown = result.reason;
-      ctx.ui.notify(`Token attribution persistence failed: ${error instanceof Error ? error.message : String(error)}`, "warning");
+    const drain = Promise.allSettled([
+      scanTail.then(() => ledger?.close()),
+      flushConfiguredRetains(),
+    ]).then((results) => { reportFailures(ctx, results); return true; });
+    const { promise: elapsed, resolve } = Promise.withResolvers<false>();
+    const timer = setTimeout(() => resolve(false), SHUTDOWN_DRAIN_MS);
+    try {
+      if (!await Promise.race([drain, elapsed])) {
+        ctx.ui.notify("Token attribution still pending at shutdown; recent usage may not appear in /tokens", "warning");
+      }
+    } finally {
+      clearTimeout(timer);
     }
   });
 

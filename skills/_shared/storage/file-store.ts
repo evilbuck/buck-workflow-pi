@@ -1,6 +1,6 @@
 import { assertEmptyOrReplay, emptySnapshot, quarantineMappedLegacy, revisionRow, rowRevision, rowKey, scopeSnapshot, validateSnapshot, type MigrationInstallOptions, type MigrationSnapshot } from "./migration.js";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile, type FileHandle } from "node:fs/promises";
+import { link, mkdir, open, readdir, readFile, rename, rm, stat, writeFile, type FileHandle, type Stats } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ArtifactKey, ArtifactQuery, ArtifactRevision, CheckpointSeal, LifecycleRecord, LifecycleTransition, RunReceipt, ScopedCorrection, StorageStore } from "./contract.js";
@@ -42,6 +42,8 @@ interface ProjectionStamp {
 
 const EMPTY: Manifest = { generation: 0, current: {}, revisions: {}, lifecycle: {}, lifecycleScope: {}, corrections: {}, receipts: {}, checkpoints: {} };
 
+/** Lock queues shared by every store instance over one root in this process; an entry is dropped as soon as it is idle. */
+const LOCK_LANES = new Map<string, { tail: Promise<void>; active: number }>();
 
 function correctionStorageKey(correction: ScopedCorrection): string {
   return `${correction.key.projectId}\0${correction.key.branchId ?? ""}\0${keyId(correction.key)}\0${correction.idempotencyKey}`;
@@ -77,7 +79,6 @@ export class FileStorageStore implements StorageStore {
   readonly #subjectNamespace: boolean;
   readonly #migrationBranchId: string | undefined;
   #lock: FileHandle | undefined;
-  #queue: Promise<void> = Promise.resolve();
   #touched: string[] = [];
 
   constructor(options: FileStoreOptions) {
@@ -116,8 +117,9 @@ export class FileStorageStore implements StorageStore {
   async #readCurrent(key: ArtifactKey, id: string, revisionId: string, record: ManifestRecord, bytes: Uint8Array): Promise<ArtifactRevision> {
     const projection = await this.#readEditable(key);
     if (!projection || projection.equals(Buffer.from(bytes))) return this.#materialize(record, revisionId, bytes);
-    if (await this.#isUserEdit(id, revisionId, record.sha256, key)) return this.#storeDirectEdit(key, record, revisionId, projection);
-    if (await this.#ownsProjection(id, key)) await this.#projectRecord(record, bytes);
+    const stamp = await this.#loadStamp();
+    if (this.#isUserEdit(stamp, id, revisionId, record.sha256, key)) return this.#storeDirectEdit(key, record, revisionId, projection);
+    if (this.#ownsProjection(stamp, id, key)) await this.#projectRecord(record, bytes);
     return this.#materialize(record, revisionId, bytes);
   }
 
@@ -506,18 +508,19 @@ export class FileStorageStore implements StorageStore {
     const pending = join(this.#root, "projection.pending");
     const pendingNext = join(this.#root, ".projection.next");
     await writeFile(pendingNext, JSON.stringify({ generation: manifest.generation, ids: touched }), { mode: 0o600 });
+    await this.#assertLockHeld(join(this.#root, ".lock"));
     await rename(pendingNext, pending);
     await rename(staging, join(this.#root, "manifest.json"));
     try {
-      await this.#projectIds(manifest, touched);
+      await this.#projectIds(manifest, touched, await this.#loadStamp());
       await rm(join(this.#root, "projection.pending"), { force: true });
     } catch (cause) {
       throw new Error(`generation ${manifest.generation} committed; editable projection pending recovery`, { cause });
     }
   }
 
-  async #projectIds(manifest: Manifest, ids: readonly string[]): Promise<void> {
-    const stamp = await this.#loadStamp();
+  async #projectIds(manifest: Manifest, ids: readonly string[], stamp: ProjectionStamp): Promise<void> {
+    let projected = false;
     for (const id of ids) {
       const revisionId = manifest.current[id];
       if (!revisionId) continue;
@@ -525,9 +528,12 @@ export class FileStorageStore implements StorageStore {
       if (!record || record.source === TOMBSTONE_SOURCE) continue;
       const bytes = new Uint8Array(await readFile(this.#blobPath(record.blob)));
       await this.#projectRecord(record, bytes);
+      projected = true;
       stamp.projected[id] = { revision: revisionId, sha256: record.sha256 };
       stamp.owners[this.#editableRelative(record.key)] = id;
     }
+    // An unchanged stamp is not rewritten: serializing a large stamp only to replace it with itself is pure cost.
+    if (!projected) return;
     const temporary = join(this.#root, ".projections.tmp");
     await writeFile(temporary, `${JSON.stringify(stamp)}\n`, { mode: 0o600 });
     await rename(temporary, this.#stampPath());
@@ -552,12 +558,14 @@ export class FileStorageStore implements StorageStore {
     const staging = await this.#stagingNames();
     if (staging.length === 0) return;
     const manifest = await this.#load();
+    // One stamp read for every head: parsing it per head dominated recovery on stores with thousands of them.
+    const stamp = await this.#loadStamp();
     const owned = [];
     for (const [id, revisionId] of Object.entries(manifest.current)) {
       const record = manifest.revisions[this.#recordId(id, revisionId)];
-      if (record && await this.#ownsProjection(id, record.key)) owned.push(id);
+      if (record && this.#ownsProjection(stamp, id, record.key)) owned.push(id);
     }
-    await this.#projectIds(manifest, owned);
+    await this.#projectIds(manifest, owned, stamp);
     await Promise.all(staging.map((name) => rm(join(this.#root, name), { force: true })));
   }
 
@@ -570,7 +578,7 @@ export class FileStorageStore implements StorageStore {
       throw error;
     }
     const manifest = await this.#load();
-    if (manifest.generation === pending.generation) await this.#projectIds(manifest, pending.ids);
+    if (manifest.generation === pending.generation) await this.#projectIds(manifest, pending.ids, await this.#loadStamp());
     await rm(path, { force: true });
   }
 
@@ -584,14 +592,12 @@ export class FileStorageStore implements StorageStore {
     }
   }
 
-  async #isUserEdit(id: string, revisionId: string, sha256: string, key: ArtifactKey): Promise<boolean> {
-    const stamp = await this.#loadStamp();
+  #isUserEdit(stamp: ProjectionStamp, id: string, revisionId: string, sha256: string, key: ArtifactKey): boolean {
     const marked = stamp.projected[id];
     return stamp.owners[this.#editableRelative(key)] === id && marked?.revision === revisionId && marked.sha256 === sha256;
   }
 
-  async #ownsProjection(id: string, key: ArtifactKey): Promise<boolean> {
-    const stamp = await this.#loadStamp();
+  #ownsProjection(stamp: ProjectionStamp, id: string, key: ArtifactKey): boolean {
     const owner = stamp.owners[this.#editableRelative(key)];
     return owner === undefined || owner === id;
   }
@@ -614,15 +620,22 @@ export class FileStorageStore implements StorageStore {
   }
 
   async #locked<T>(operation: () => Promise<T>): Promise<T> {
-    const predecessor = this.#queue;
+    const lane = LOCK_LANES.get(this.#root) ?? { tail: Promise.resolve(), active: 0 };
+    LOCK_LANES.set(this.#root, lane);
+    const predecessor = lane.tail;
     const { promise, resolve: release } = Promise.withResolvers<void>();
-    this.#queue = promise;
-    await predecessor;
+    lane.tail = promise;
+    lane.active += 1;
     try {
-      await this.#acquireLock();
-      try { return await operation(); }
-      finally { await this.#releaseLock(); }
-    } finally { release(); }
+      await predecessor;
+      try {
+        await this.#acquireLock();
+        try { return await operation(); }
+        finally { await this.#releaseLock(); }
+      } finally { release(); }
+    } finally {
+      if ((lane.active -= 1) === 0 && LOCK_LANES.get(this.#root) === lane) LOCK_LANES.delete(this.#root);
+    }
   }
 
   async #acquireLock(): Promise<void> {
@@ -647,9 +660,39 @@ export class FileStorageStore implements StorageStore {
       return handle;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      if (await this.#holderDead(lockPath)) await rm(lockPath, { force: true });
+      await this.#evictAbandoned(lockPath);
       return undefined;
     }
+  }
+
+  /**
+   * Removes the lock at `lockPath` only when it is the abandoned one that was examined. The claim rename is atomic, so a
+   * lock that a live writer put there after the examination is moved back into place instead of being deleted.
+   */
+  async #evictAbandoned(lockPath: string): Promise<void> {
+    let examined: Stats;
+    try { examined = await stat(lockPath); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    if (!(await this.#holderDead(lockPath))) return;
+    const claim = `${lockPath}.stale-${randomUUID()}`;
+    try { await rename(lockPath, claim); }
+    catch (error) {
+      // Released while it was examined: nothing is left to remove.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    const moved = await stat(claim);
+    if (moved.ino === examined.ino && moved.dev === examined.dev) {
+      await rm(claim, { force: true });
+      return;
+    }
+    // A live writer took the vacant name between the liveness check and the claim: put its lock back.
+    try { await link(claim, lockPath); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+    await rm(claim, { force: true });
   }
 
   async #holderDead(lockPath: string): Promise<boolean> {
@@ -659,14 +702,35 @@ export class FileStorageStore implements StorageStore {
       process.kill(pid, 0);
       return false;
     } catch (error) {
-      return (error as NodeJS.ErrnoException).code === "ESRCH" || (error as NodeJS.ErrnoException).code === "ENOENT";
+      // ENOENT is a lock released while it was read, not an abandoned one: the next attempt creates it anew.
+      return (error as NodeJS.ErrnoException).code === "ESRCH";
     }
   }
 
+  /** True while the file at `lockPath` is the lock this instance opened, so no other writer evicted or replaced it. */
+  async #holdsLockFile(lockPath: string): Promise<boolean> {
+    const current = await stat(lockPath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    const held = await this.#lock?.stat();
+    return !!held && !!current && current.ino === held.ino && current.dev === held.dev;
+  }
+
+  async #assertLockHeld(lockPath: string): Promise<void> {
+    if (await this.#holdsLockFile(lockPath)) return;
+    throw new Error("file storage lock lost before commit; another writer replaced it");
+  }
+
   async #releaseLock(): Promise<void> {
-    await this.#lock?.close();
+    const lockPath = join(this.#root, ".lock");
+    const handle = this.#lock;
+    if (!handle) return;
+    // Unlinks only this instance's own lock file; one a successor created after ours was evicted or replaced stays for its holder.
+    const held = await this.#holdsLockFile(lockPath);
     this.#lock = undefined;
-    await rm(join(this.#root, ".lock"), { force: true });
+    await handle.close();
+    if (held) await rm(lockPath, { force: true });
   }
 
   #materialize(record: ManifestRecord, revisionId: string, bytes: Uint8Array): ArtifactRevision {
