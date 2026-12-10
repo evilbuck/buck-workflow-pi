@@ -35,6 +35,7 @@ acceptance_judgment_reason: AC-1 through AC-9 were judged one at a time at 149e0
 - Codex-bundle inclusion of `b-proof-of-done`: deliberate exclusion; the plan forbids it and `scripts/codex-plugin.test.ts` enforces the curated inventory.
 - `.context/2026-12-07.proof-of-doneness` threads: previous subject's records, routed to a separate plan.
 - Legacy idle-process migration behavior: A-6 out-of-scope, documented not changed.
+- Cursor Bugbot `4867882964` (unresolved, message-only): the `bun:sqlite` fallback reports `SQLITE_CANTOPEN` on `code`/`errno`, not `errcode`, so a non-writable root on that fallback throws the generic lock-open message rather than the named writable-root error. The primary `node:sqlite` path (`errcode 14`) maps correctly and both errors keep `cause`; fixing it would be a new code change outside the three record findings, so it is reported, not claimed resolved.
 
 ### Verification
 - `bun --bun vitest run skills/_shared/scripts/file-store.test.ts` — 61/61.
