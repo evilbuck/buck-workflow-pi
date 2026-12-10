@@ -1,22 +1,39 @@
+import { execFile, type ChildProcess } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { rmSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ArtifactKey, ArtifactRevision } from "../storage/contract.js";
 import { defineStorageConformance } from "../storage/conformance.js";
 import { ExternalFilesStorageStore, FileStorageStore, RepoFilesStorageStore } from "../storage/file-store.js";
 
 const roots: string[] = [];
-afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))); });
+const stores: FileStorageStore[] = [];
+afterEach(async () => {
+  for (const store of stores.splice(0)) {
+    try { store.close(); }
+    catch { /* idempotent close; a fixture failure must not mask the test result */ }
+  }
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+function fileStore(options: ConstructorParameters<typeof FileStorageStore>[0]): FileStorageStore {
+  const store = new FileStorageStore(options);
+  stores.push(store);
+  return store;
+}
 
 defineStorageConformance({
   name: "repo-files adapter",
   async create() {
     const root = await mkdtemp(join(tmpdir(), "buck-repo-files-"));
     roots.push(root);
-    return { store: new RepoFilesStorageStore({ contextRoot: join(root, ".context"), manifestRoot: join(root, "state") }), dispose() {} };
+    const store = new RepoFilesStorageStore({ contextRoot: join(root, ".context"), manifestRoot: join(root, "state") });
+    stores.push(store);
+    return { store, dispose() { store.close(); } };
   },
 });
 
@@ -25,29 +42,100 @@ defineStorageConformance({
   async create() {
     const root = await mkdtemp(join(tmpdir(), "buck-external-files-"));
     roots.push(root);
-    return { store: new ExternalFilesStorageStore({ projectKey: "fixture-project", root: join(root, "state") }), dispose() {} };
+    const store = new ExternalFilesStorageStore({ projectKey: "fixture-project", root: join(root, "state") });
+    stores.push(store);
+    return { store, dispose() { store.close(); } };
   },
 });
 
 async function fixture(): Promise<{ store: FileStorageStore; root: string }> {
   const root = await mkdtemp(join(tmpdir(), "buck-storage-"));
   roots.push(root);
-  return { store: new FileStorageStore({ root: join(root, "state"), editableRoot: join(root, "context") }), root };
+  return { store: fileStore({ root: join(root, "state"), editableRoot: join(root, "context") }), root };
 }
 
 function revision(key: ArtifactKey, body: Uint8Array, expectedRevision: string | null): ArtifactRevision {
   return { key, revision: randomUUID(), bytes: body, sha256: createHash("sha256").update(body).digest("hex"), author: "test", source: "fixture", createdAt: new Date(0).toISOString(), links: [], expectedRevision };
 }
-async function waitForWriter(root: string): Promise<void> {
-  for (let attempt = 0; attempt < 1000; attempt++) {
-    try { await readFile(join(root, "state", ".lock")); return; }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
-  }
-  throw new Error("writer did not acquire its file lock");
+
+function busyError(error: unknown): boolean {
+  const detail = error as { errcode?: number; code?: string };
+  return detail?.errcode === 5 || detail?.errcode === 6 || detail?.code === "SQLITE_BUSY" || detail?.code === "SQLITE_LOCKED";
 }
 
+function lockPath(root: string): string {
+  return join(root, "state", ".lock.sqlite");
+}
+
+/** Opens the sidecar database and reports whether a transaction can begin right now. */
+function canBeginImmediately(path: string): boolean {
+  const database = new DatabaseSync(path);
+  try {
+    database.exec("PRAGMA busy_timeout = 0");
+    database.exec("BEGIN IMMEDIATE");
+    database.exec("ROLLBACK");
+    return true;
+  } catch (error) {
+    if (busyError(error)) return false;
+    throw error;
+  } finally {
+    database.close();
+  }
+}
+
+/** Polls the sidecar until the writer under test holds the transaction, never with a fixed sleep. */
+async function waitForLockHolder(root: string): Promise<void> {
+  await mkdir(join(root, "state"), { recursive: true });
+  const path = lockPath(root);
+  for (let attempt = 0; attempt < 2000; attempt++) {
+    if (!canBeginImmediately(path)) return;
+    await new Promise((resolveWait) => setTimeout(resolveWait, 1));
+  }
+  throw new Error("writer did not acquire the lock database");
+}
+
+const storeModule = resolve("skills/_shared/storage/file-store.ts");
+
+interface ChildCapture {
+  out: string;
+  err: string;
+  exited: boolean;
+  exitCode?: number | null;
+  exitSignal?: string | null;
+  waiters: Array<() => void>;
+}
+
+const childCaptures = new WeakMap<ChildProcess, ChildCapture>();
+
+function spawnBun(code: string): ChildProcess {
+  const child = execFile("bun", ["-e", code], { cwd: process.cwd() });
+  // Both pipes stay flowing from spawn: an unconsumed piped stream can defer the child's exit event under Bun.
+  const capture: ChildCapture = { out: "", err: "", exited: false, waiters: [] };
+  childCaptures.set(child, capture);
+  const wake = () => { for (const waiter of capture.waiters.splice(0)) waiter(); };
+  const append = (field: "out" | "err", chunk: Buffer) => { capture[field] += chunk.toString(); wake(); };
+  child.stdout?.on("data", (chunk: Buffer) => append("out", chunk));
+  child.stderr?.on("data", (chunk: Buffer) => append("err", chunk));
+  child.on("exit", (code, signal) => { capture.exited = true; capture.exitCode = code; capture.exitSignal = signal; wake(); });
+  return child;
+}
+
+async function waitForOutput(child: ChildProcess, needle: string): Promise<void> {
+  const capture = childCaptures.get(child);
+  if (!capture) throw new Error("child was not spawned by spawnBun");
+  for (;;) {
+    if (capture.out.includes(needle)) return;
+    if (capture.exited) throw new Error(`child exited before ${needle}: ${capture.err || capture.out}`);
+    await new Promise<void>((resolveWait) => capture.waiters.push(resolveWait));
+  }
+}
+
+async function waitForExit(child: ChildProcess): Promise<number | null> {
+  const capture = childCaptures.get(child);
+  if (!capture) throw new Error("child was not spawned by spawnBun");
+  while (!capture.exited) await new Promise<void>((resolveWait) => capture.waiters.push(resolveWait));
+  return capture.exitCode ?? null;
+}
 
 describe("file storage adapter", () => {
   it("serializes overlapping disjoint batches on one instance without losing either generation", async () => {
@@ -58,7 +146,7 @@ describe("file storage adapter", () => {
     ));
     const extra = revision({ ...batch[0]!.key, logicalName: "extra.md" }, new TextEncoder().encode("extra"), null);
     const firstWrite = store.writeBatch(batch);
-    await waitForWriter(root);
+    await waitForLockHolder(root);
     await Promise.all([firstWrite, store.writeBatch([extra])]);
     for (const item of [...batch, extra]) expect(await store.read(item.key)).toMatchObject({ revision: item.revision, bytes: item.bytes });
   });
@@ -72,7 +160,7 @@ describe("file storage adapter", () => {
     const right = revision(key, new TextEncoder().encode("right"), first.revision);
     const filler = Array.from({ length: 100 }, (_, index) => revision({ ...key, logicalName: `filler-${index}.md` }, new Uint8Array([index]), null));
     const firstWrite = store.writeBatch([left, ...filler]);
-    await waitForWriter(root);
+    await waitForLockHolder(root);
     const outcomes = await Promise.allSettled([firstWrite, store.writeBatch([right])]);
     expect(outcomes[0]?.status).toBe("fulfilled");
     expect(outcomes[1]).toMatchObject({ status: "rejected", reason: expect.objectContaining({ message: expect.stringMatching(/stale/) }) });
@@ -106,7 +194,7 @@ describe("file storage adapter", () => {
     await expect(store.writeBatch([item])).rejects.toThrow(/generation 1 committed; editable projection pending recovery/);
     await rm(join(root, "context", "plan.md"), { recursive: true });
     await writeFile(join(root, "context", "plan.md"), "partially projected");
-    const recovered = new FileStorageStore({ root: join(root, "state"), editableRoot: join(root, "context") });
+    const recovered = fileStore({ root: join(root, "state"), editableRoot: join(root, "context") });
     expect(await recovered.read(key)).toMatchObject({ revision: item.revision, bytes: item.bytes, source: "fixture" });
     expect(await readFile(join(root, "context", "plan.md"), "utf8")).toBe("committed");
     await expect(readFile(join(root, "state", "projection.pending"))).rejects.toMatchObject({ code: "ENOENT" });
@@ -144,6 +232,7 @@ describe("file storage adapter", () => {
     const store = adapter === "repo-files"
       ? new RepoFilesStorageStore({ contextRoot: join(root, "context"), manifestRoot: join(root, "state") })
       : new ExternalFilesStorageStore({ projectKey: "p", root: join(root, "context") });
+    stores.push(store);
     const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "memory", logicalName: "note.md", branchId: "main" };
     const first = revision(key, new TextEncoder().encode("published needle"), null);
     await store.writeBatch([first]);
@@ -175,44 +264,32 @@ describe("file storage adapter", () => {
     await writeFile(join(root, "state", "manifest.next"), "{\"generation\":99,\"current\":{}}\n");
     await writeFile(join(root, "state", ".lock"), "999999\n");
     await writeFile(join(root, "context", "plan.md"), "staged-but-not-committed");
-    const recovered = new FileStorageStore({ root: join(root, "state"), editableRoot: join(root, "context"), lockTimeoutMs: 200 });
+    const recovered = fileStore({ root: join(root, "state"), editableRoot: join(root, "context"), lockTimeoutMs: 200 });
     const current = await recovered.read(key);
     expect(current?.revision).toBe(first.revision);
     expect(new TextDecoder().decode(current?.bytes)).toBe("committed");
     expect(new TextDecoder().decode(new Uint8Array(await readFile(join(root, "context", "plan.md"))))).toBe("committed");
+    expect(existsSync(join(root, "state", ".lock"))).toBe(false);
     const next = revision(key, new TextEncoder().encode("after-recovery"), first.revision);
     await recovered.writeBatch([next]);
     expect((await recovered.read(key))?.revision).toBe(next.revision);
   });
-  it("lines a sibling instance in one process up behind a held lock instead of contending for the lock file", async () => {
+
+  it("lines a sibling instance in one process up behind a held lock instead of contending for the lock database", async () => {
     const { store, root } = await fixture();
     const batch = Array.from({ length: 20 }, (_, index) => revision(
       { projectId: "p", subjectId: "s", kind: "plan", logicalName: `held-${index}.md`, branchId: "branch-a" }, new TextEncoder().encode(`held-${index}`), null,
     ));
     const held = store.writeBatch(batch);
-    await waitForWriter(root);
-    // A zero budget never waits for the lock file, so only the in-process queue shared with the holder lets this write through.
-    const sibling = new FileStorageStore({ root: join(root, "state"), editableRoot: join(root, "context"), lockTimeoutMs: 0 });
+    await waitForLockHolder(root);
+    // A zero budget never waits for the lock database, so only the in-process queue shared with the holder lets this write through.
+    const sibling = fileStore({ root: join(root, "state"), editableRoot: join(root, "context"), lockTimeoutMs: 0 });
     const extra = revision({ ...batch[0]!.key, logicalName: "sibling.md" }, new TextEncoder().encode("sibling"), null);
     await Promise.all([held, sibling.writeBatch([extra])]);
     expect(new TextDecoder().decode((await sibling.read(extra.key))?.bytes)).toBe("sibling");
-    await expect(readFile(join(root, "state", ".lock"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(canBeginImmediately(lockPath(root))).toBe(true);
   });
-  it("refuses to commit and keeps the replacement lock when its own lock is replaced mid-write", async () => {
-    const { store, root } = await fixture();
-    const lockPath = join(root, "state", ".lock");
-    const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
-    const first = revision(key, new TextEncoder().encode("first"), null);
-    await store.writeBatch([first]);
-    const next = revision(key, new TextEncoder().encode("uncommitted"), first.revision);
-    // Swaps the lock while the store is inside its critical section, the state an evicted live holder is left in.
-    let replaced = false;
-    const item = { ...next, get source() { if (!replaced) { replaced = true; rmSync(lockPath, { force: true }); writeFileSync(lockPath, "999999\n"); } return next.source; } };
-    await expect(store.writeBatch([item])).rejects.toThrow(/lock lost/);
-    expect(replaced).toBe(true);
-    expect(await readFile(lockPath, "utf8")).toBe("999999\n");
-    expect((await store.read(key))?.revision).toBe(first.revision);
-  });
+
   it("leaves the projection stamp untouched when interrupted-generation recovery owns nothing to project", async () => {
     const { store, root } = await fixture();
     const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
@@ -221,9 +298,10 @@ describe("file storage adapter", () => {
     const stamp = '{"owners":{"plan.md":"another-key"}}\n';
     await writeFile(join(root, "state", "projections.json"), stamp);
     await writeFile(join(root, "state", "manifest.next"), "{\"generation\":99,\"current\":{}}\n");
-    await new FileStorageStore({ root: join(root, "state"), editableRoot: join(root, "context") }).read(key);
+    await fileStore({ root: join(root, "state"), editableRoot: join(root, "context") }).read(key);
     expect(await readFile(join(root, "state", "projections.json"), "utf8")).toBe(stamp);
   });
+
   it("restores a committed projection instead of treating an unfinished projection as a user edit", async () => {
     const { store, root } = await fixture();
     const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
@@ -252,6 +330,7 @@ describe("file storage adapter", () => {
     const manifest = JSON.parse(await readFile(join(root, "state", "manifest.json"), "utf8")) as { revisions: Record<string, { source: string }> };
     expect(Object.values(manifest.revisions).some((record) => record.source === "direct-file-edit")).toBe(true);
   });
+
   it("refuses to seal a revision unless its scoped immutable hash matches", async () => {
     const { store } = await fixture();
     const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
@@ -266,6 +345,234 @@ describe("file storage adapter", () => {
       revisionSet: [{ revision: item.revision, sha256: item.sha256 }],
     })).resolves.toEqual(expect.any(String));
   });
+
+  it("excludes a second connection while a store holds the lock database", async () => {
+    const { store, root } = await fixture();
+    const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
+    const pending = store.writeBatch([revision(key, new TextEncoder().encode("held"), null)]);
+    await waitForLockHolder(root);
+    expect(canBeginImmediately(lockPath(root))).toBe(false);
+    await pending;
+    expect(canBeginImmediately(lockPath(root))).toBe(true);
+  });
+
+  it("times out against a live cross-process holder and acquires after SIGKILL", async () => {
+    const root = await mkdtemp(join(tmpdir(), "buck-lock-holder-"));
+    roots.push(root);
+    const state = join(root, "state");
+    const context = join(root, "context");
+    await mkdir(state, { recursive: true });
+    const holder = spawnBun(`
+import { DatabaseSync } from "node:sqlite";
+const database = new DatabaseSync(${JSON.stringify(join(state, ".lock.sqlite"))});
+database.exec("PRAGMA busy_timeout = 0");
+database.exec("BEGIN IMMEDIATE");
+console.log("held");
+await new Promise(() => {});
+`);
+    await waitForOutput(holder, "held");
+    const store = fileStore({ root: state, editableRoot: context, lockTimeoutMs: 200 });
+    const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
+    const item = revision(key, new TextEncoder().encode("after-kill"), null);
+    await expect(store.writeBatch([item])).rejects.toThrow("file storage lock timeout; another writer holds the store");
+    await expect(stat(join(state, "manifest.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(existsSync(join(state, ".lock"))).toBe(false);
+    holder.kill("SIGKILL");
+    await waitForExit(holder);
+    await store.writeBatch([item]);
+    expect((await store.read(key))?.revision).toBe(item.revision);
+  }, 30_000);
+
+  it("discards a child store's interrupted generation after SIGKILL and commits", async () => {
+    let state = "";
+    let context = "";
+    let staging = "";
+    let killedDuringStaging = false;
+    for (let attempt = 0; attempt < 3 && !killedDuringStaging; attempt++) {
+      const root = await mkdtemp(join(tmpdir(), `buck-lock-crash-${attempt}-`));
+      roots.push(root);
+      state = join(root, "state");
+      context = join(root, "context");
+      staging = join(state, "manifest.next");
+      const child = spawnBun(`
+import { createHash, randomUUID } from "node:crypto";
+import { FileStorageStore } from ${JSON.stringify(storeModule)};
+const store = new FileStorageStore({ root: ${JSON.stringify(state)}, editableRoot: ${JSON.stringify(context)} });
+const bytes = new TextEncoder().encode("child-body");
+const batch = Array.from({ length: 4000 }, (_, index) => ({
+  key: { projectId: "p", subjectId: "s", kind: "plan", logicalName: "child-" + index + ".md", branchId: "branch-a" },
+  revision: randomUUID(), bytes, sha256: createHash("sha256").update(bytes).digest("hex"),
+  author: "child", source: "fixture", createdAt: new Date(0).toISOString(), links: [], expectedRevision: null,
+}));
+await store.writeBatch(batch);
+store.close();
+console.log("done");
+`);
+      const deadline = Date.now() + 30_000;
+      while (!existsSync(staging)) {
+        if (Date.now() > deadline) { child.kill("SIGKILL"); await waitForExit(child); throw new Error("child never wrote manifest staging"); }
+      }
+      child.kill("SIGKILL");
+      await waitForExit(child);
+      killedDuringStaging = existsSync(staging);
+    }
+    expect(killedDuringStaging).toBe(true);
+    const store = fileStore({ root: state, editableRoot: context, lockTimeoutMs: 5_000 });
+    const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "recovered.md", branchId: "branch-a" };
+    const item = revision(key, new TextEncoder().encode("recovered"), null);
+    await store.writeBatch([item]);
+    expect((await store.read(key))?.revision).toBe(item.revision);
+    expect(existsSync(staging)).toBe(false);
+    const manifest = JSON.parse(await readFile(join(state, "manifest.json"), "utf8")) as { generation: number; revisions: Record<string, unknown> };
+    expect(manifest.generation).toBe(1);
+    expect(Object.keys(manifest.revisions).length).toBe(1);
+  }, 60_000);
+
+  it("serializes two spawned stores released from a barrier", async () => {
+    const root = await mkdtemp(join(tmpdir(), "buck-lock-two-"));
+    roots.push(root);
+    const state = join(root, "state");
+    const context = join(root, "context");
+    const barrier = join(root, "barrier");
+    await mkdir(barrier, { recursive: true });
+    const code = (name: string) => `
+import { readdirSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { FileStorageStore } from ${JSON.stringify(storeModule)};
+const barrier = ${JSON.stringify(barrier)};
+writeFileSync(barrier + "/" + ${JSON.stringify(name)}, "ready");
+const deadline = Date.now() + 10_000;
+while (readdirSync(barrier).length < 2) {
+  if (Date.now() > deadline) throw new Error("rendezvous timeout");
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+}
+const bytes = new TextEncoder().encode("child-" + process.pid);
+const store = new FileStorageStore({ root: ${JSON.stringify(state)}, editableRoot: ${JSON.stringify(context)}, lockTimeoutMs: 10_000 });
+await store.writeBatch([{
+  key: { projectId: "p", subjectId: "s", kind: "plan", logicalName: "child-" + process.pid + ".md", branchId: "branch-a" },
+  revision: randomUUID(), bytes, sha256: createHash("sha256").update(bytes).digest("hex"),
+  author: "child", source: "fixture", createdAt: new Date(0).toISOString(), links: [], expectedRevision: null,
+}]);
+store.close();
+console.log("done");
+`;
+    const first = spawnBun(code("first"));
+    const second = spawnBun(code("second"));
+    expect(await waitForExit(first), `signal=${childCaptures.get(first)?.exitSignal} err=${childCaptures.get(first)?.err}`).toBe(0);
+    expect(await waitForExit(second), `signal=${childCaptures.get(second)?.exitSignal} err=${childCaptures.get(second)?.err}`).toBe(0);
+    const manifest = JSON.parse(await readFile(join(state, "manifest.json"), "utf8")) as { generation: number };
+    expect(manifest.generation).toBe(2);
+    const store = fileStore({ root: state, editableRoot: context });
+    for (const pid of [first.pid, second.pid]) {
+      const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: `child-${pid}.md`, branchId: "branch-a" };
+      expect(await store.read(key)).toMatchObject({ bytes: new TextEncoder().encode(`child-${pid}`) });
+    }
+  }, 30_000);
+
+  it("serializes four spawned stores writing five batches each", async () => {
+    const root = await mkdtemp(join(tmpdir(), "buck-lock-many-"));
+    roots.push(root);
+    const state = join(root, "state");
+    const context = join(root, "context");
+    const code = `
+import { createHash, randomUUID } from "node:crypto";
+import { FileStorageStore } from ${JSON.stringify(storeModule)};
+const store = new FileStorageStore({ root: ${JSON.stringify(state)}, editableRoot: ${JSON.stringify(context)}, lockTimeoutMs: 20_000 });
+for (let index = 0; index < 5; index++) {
+  const bytes = new TextEncoder().encode("batch-" + index);
+  await store.writeBatch([{
+    key: { projectId: "p", subjectId: "s", kind: "plan", logicalName: "child-" + process.pid + "-" + index + ".md", branchId: "branch-a" },
+    revision: randomUUID(), bytes, sha256: createHash("sha256").update(bytes).digest("hex"),
+    author: "child", source: "fixture", createdAt: new Date(0).toISOString(), links: [], expectedRevision: null,
+  }]);
+}
+store.close();
+console.log("done");
+`;
+    const children = Array.from({ length: 4 }, () => spawnBun(code));
+    for (const child of children) expect(await waitForExit(child), `signal=${childCaptures.get(child)?.exitSignal} err=${childCaptures.get(child)?.err}`).toBe(0);
+    const manifest = JSON.parse(await readFile(join(state, "manifest.json"), "utf8")) as { generation: number };
+    expect(manifest.generation).toBe(20);
+    const store = fileStore({ root: state, editableRoot: context });
+    for (const child of children) {
+      for (let index = 0; index < 5; index++) {
+        const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: `child-${child.pid}-${index}.md`, branchId: "branch-a" };
+        expect(await store.read(key)).not.toBeNull();
+      }
+    }
+  }, 60_000);
+
+  it("migrates a dead legacy lock, refuses a live one, and discards an old unreadable one", async () => {
+    const dead = await fixture();
+    await mkdir(join(dead.root, "state"), { recursive: true });
+    const deadKey: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "dead.md", branchId: "branch-a" };
+    await writeFile(join(dead.root, "state", ".lock"), "999999\n");
+    await dead.store.writeBatch([revision(deadKey, new TextEncoder().encode("dead"), null)]);
+    expect(existsSync(join(dead.root, "state", ".lock"))).toBe(false);
+
+    const live = await fixture();
+    await mkdir(join(live.root, "state"), { recursive: true });
+    const liveKey: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "live.md", branchId: "branch-a" };
+    await writeFile(join(live.root, "state", ".lock"), `${process.pid}\n`);
+    await expect(live.store.writeBatch([revision(liveKey, new TextEncoder().encode("live"), null)]))
+      .rejects.toThrow(new RegExp(`legacy lock held by pid ${process.pid}; stop the other buck-workflow process before upgrading`));
+    await expect(stat(join(live.root, "state", "manifest.json"))).rejects.toMatchObject({ code: "ENOENT" });
+
+    const unreadable = await fixture();
+    await mkdir(join(unreadable.root, "state"), { recursive: true });
+    const unreadableKey: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "unreadable.md", branchId: "branch-a" };
+    const legacy = join(unreadable.root, "state", ".lock");
+    await writeFile(legacy, "not-a-pid\n");
+    const old = new Date(Date.now() - 60_000);
+    await utimes(legacy, old, old);
+    await unreadable.store.writeBatch([revision(unreadableKey, new TextEncoder().encode("unreadable"), null)]);
+    expect(existsSync(legacy)).toBe(false);
+  });
+
+  it("releases the lock on close and is idempotent", async () => {
+    const root = await mkdtemp(join(tmpdir(), "buck-lock-close-"));
+    roots.push(root);
+    const state = join(root, "state");
+    const context = join(root, "context");
+    const first = fileStore({ root: state, editableRoot: context });
+    const firstKey: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "first.md", branchId: "branch-a" };
+    await first.writeBatch([revision(firstKey, new TextEncoder().encode("first"), null)]);
+    first.close();
+    first.close();
+    const second = fileStore({ root: state, editableRoot: context, lockTimeoutMs: 0 });
+    const secondKey: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "second.md", branchId: "branch-a" };
+    await second.writeBatch([revision(secondKey, new TextEncoder().encode("second"), null)]);
+    expect((await second.read(secondKey))?.bytes).toEqual(new TextEncoder().encode("second"));
+  });
+
+  it.skipIf(process.platform === "win32")("fails closed when the state root is not writable", async () => {
+    const root = await mkdtemp(join(tmpdir(), "buck-lock-readonly-"));
+    roots.push(root);
+    const state = join(root, "state");
+    await mkdir(state, { recursive: true });
+    await chmod(state, 0o500);
+    try {
+      const store = fileStore({ root: state, editableRoot: join(root, "context") });
+      const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
+      await expect(store.writeBatch([revision(key, new TextEncoder().encode("blocked"), null)]))
+        .rejects.toThrow("file storage requires a writable state root for its lock database");
+    } finally {
+      await chmod(state, 0o700);
+    }
+  });
+
+  it("keeps the lock database across interrupted-generation recovery and never treats it as staging", async () => {
+    const { store, root } = await fixture();
+    const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
+    const item = revision(key, new TextEncoder().encode("kept"), null);
+    await store.writeBatch([item]);
+    await writeFile(join(root, "state", "manifest.next"), "{\"generation\":99,\"current\":{}}\n");
+    const recovered = fileStore({ root: join(root, "state"), editableRoot: join(root, "context") });
+    expect((await recovered.read(key))?.revision).toBe(item.revision);
+    expect(existsSync(join(root, "state", "manifest.next"))).toBe(false);
+    expect(existsSync(join(root, "state", ".lock.sqlite"))).toBe(true);
+    expect((await readFile(join(root, "state", "manifest.json"), "utf8")).includes("manifest.next")).toBe(false);
+  });
 });
 
 describe("external file adapter", () => {
@@ -277,6 +584,7 @@ describe("external file adapter", () => {
     try {
       const projectKey = "git@github.com:evilbuck/buck-workflow-pi.git";
       const store = new ExternalFilesStorageStore({ projectKey });
+      stores.push(store);
       const base: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a", worktreeId: `worktree-${randomUUID()}`, runId: `run-${randomUUID()}` };
       const other = { ...base, worktreeId: `worktree-${randomUUID()}`, runId: `run-${randomUUID()}` };
       await store.writeBatch([revision(base, new TextEncoder().encode("worktree-one"), null), revision(other, new TextEncoder().encode("worktree-two"), null)]);
@@ -287,6 +595,7 @@ describe("external file adapter", () => {
       expect(new TextDecoder().decode((await store.read(base))!.bytes)).toBe("worktree-one");
       expect(new TextDecoder().decode((await store.read(sibling))!.bytes)).toBe("same run, different subject");
       const escaped = new ExternalFilesStorageStore({ projectKey: "../escape", root: join(configHome, "buck-workflow", "{project}", ".context") });
+      stores.push(escaped);
       await escaped.writeBatch([revision({ ...base, logicalName: "escape.md" }, new TextEncoder().encode("contained"), null)]);
       expect(new TextDecoder().decode((await escaped.read({ ...base, logicalName: "escape.md" }))!.bytes)).toBe("contained");
       await expect(stat(join(configHome, "escape"))).rejects.toMatchObject({ code: "ENOENT" });

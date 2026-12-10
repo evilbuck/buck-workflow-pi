@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 phase: 2
 order: 2
 plan: plan-fix-pr-79.md
@@ -19,12 +19,12 @@ from_plan_steps: [5, 6, 7, 8]
 depends_on: []
 dependency_type: NONE
 acceptance_criteria:
-  - "[ ] AC-4: `FileStorageStore` takes its lock with `BEGIN IMMEDIATE` on `<root>/.lock.sqlite`; `#tryLock`, `#evictAbandoned`, `#holderDead`, `#holdsLockFile`, `#assertLockHeld`, and the `.lock` path are gone; `close()` ends the transaction and the connection, and `openStore` wires it for both file adapters."
-  - "[ ] AC-5: A legacy `.lock` with a dead PID is removed, with a live PID throws the named error, and `#publish` carries no lock-identity check — only a comment naming the transaction as the lock."
-  - "[ ] AC-6: The lock cases in step 7 pass — second-connection exclusion, cross-process timeout, `SIGKILL` release, `SIGKILL` mid-publish recovery, two-process serialization, four-by-five multi-process, lane sibling, all three legacy-migration cases, `close()` release, and the staging-file check — together with the rest of `file-store.test.ts`."
-  - "[ ] AC-7: The bundled `file-store.ts`, `file-store.test.ts`, and `workflow-state.ts` are byte-identical to the canonical files."
-completed_at: null
-completed_by: null
+  - "[x] AC-4: `FileStorageStore` takes its lock with `BEGIN IMMEDIATE` on `<root>/.lock.sqlite`; `#tryLock`, `#evictAbandoned`, `#holderDead`, `#holdsLockFile`, `#assertLockHeld`, and the `.lock` path are gone; `close()` ends the transaction and the connection, and `openStore` wires it for both file adapters."
+  - "[x] AC-5: A legacy `.lock` with a dead PID is removed, with a live PID throws the named error, and `#publish` carries no lock-identity check — only a comment naming the transaction as the lock."
+  - "[x] AC-6: The lock cases in step 7 pass — second-connection exclusion, cross-process timeout, `SIGKILL` release, `SIGKILL` mid-publish recovery, two-process serialization, four-by-five multi-process, lane sibling, all three legacy-migration cases, `close()` release, and the staging-file check — together with the rest of `file-store.test.ts`."
+  - "[x] AC-7: The bundled `file-store.ts`, `file-store.test.ts`, and `workflow-state.ts` are byte-identical to the canonical files."
+completed_at: "2026-12-09"
+completed_by: run-worker (native Jev acceptance)
 ---
 # Phase 2: SQLite Kernel-Released Lock and Lock Test Matrix
 
@@ -127,3 +127,28 @@ If executing this phase inside an OMP execution session:
 4. Run `/b-save` to consolidate memory, draft commits, and phase state.
 5. Run `/b-commit` to checkpoint durable state (local commit; no push).
 6. If the phase is incomplete, leave `status: in-progress` so the session resumes here next turn.
+
+## Acceptance evidence
+
+- AC-4 → `skills/_shared/storage/file-store.ts:704-725` (`#acquireLock` uses `BEGIN IMMEDIATE` on `.lock.sqlite`; no lock-file acquisition), `:143-154` (`close()` rolls back and closes), `skills/_shared/scripts/workflow-state.ts:372-382` (`openStore` wires `close: () => store.close()` for both file adapters) → grep for `#tryLock`, `#evictAbandoned`, `#holderDead`, `#holdsLockFile`, `#assertLockHeld`, `#lock:`, `FileHandle` → none; the only `.lock` references are the AC-5 migration.
+- AC-5 → `skills/_shared/storage/file-store.ts:740-777` (`#migrateLegacyLock` removes a dead PID, throws `legacy lock held by pid N…` for a live PID, and removes an old unreadable lock; otherwise throws `legacy lock unreadable…`); `:568-578` (`#publish` has no identity check, only the transaction comment).
+- AC-6 → `bun --bun vitest run skills/_shared/scripts/file-store.test.ts` → 60/60 pass, including second-connection exclusion, cross-process timeout + `SIGKILL`, `SIGKILL` mid-staging recovery, two-process barrier, four-store × five batches (generation 20), lane sibling, all three legacy-migration cases, `close()` release, and the staging scan ignoring `.lock.sqlite`.
+- AC-7 → `bun scripts/sync-storage-bundle.ts`; `diff -q` and `git hash-object` equal for `file-store.ts` (`400552b4…`), `workflow-state.ts` (`51c2fa4c…`), `file-store.test.ts` (`0653f059…`); bundled suite 60/60 and `scripts/codex-plugin.test.ts` 7/7 pass.
+- A-4/A-5 → `node:sqlite` loads; children run the TypeScript sources via `execFile("bun", ["-e", code])`; all multi-process cases pass.
+- Guardrails → `bun run guardrails:check`: complexity gate pass (0 new violations, 0 hard-ceiling violations); unit gate fails only with the same 63 unique `FAIL` lines / 61 failed tests reproduced on the unmodified `1661096` baseline worktree (only-in-current = 0), so no phase-2 regression. Coverage is `null` because the unit gate failed; CI decides on the final head (Phase 3, A-2).
+
+## Acceptance judgment (native Jev)
+
+Provider route: `openrouter/typesafe/jev-1.14-20261014` (employ profile `modelRoles.judge = openrouter/~typesafe/jev-latest`), verified from `judgeBatch` status — native Jev, not a chat fallback. Cutoff: `noul >= 0.7`.
+
+| Batch | Criterion | noul | Decision |
+|---|---|---|---|
+| `jdgb-15eee09bff8c5971` | criterion_1 (AC-4) | **0.54** | leave open |
+| `jdgb-15eee09bff8c5971` | criterion_2 (AC-5) | **0.81** | `[x]` |
+| `jdgb-15eee09bff8c5971` | criterion_3 (AC-6) | **0.31** | leave open |
+| `jdgb-15eee09bff8c5971` | criterion_4 (AC-7) | **0.88** | `[x]` |
+| `jdgb-15eee0abbccc5975` | criterion_1 (AC-4 reassessment) | **0.37** | leave open |
+| `jdgb-15eee0abbccc5975` | criterion_2 (AC-6 reassessment) | **0.93** | `[x]` |
+| `jdgb-15eee0c6cf0c5978` | criterion_1 (AC-4 second reassessment) | **0.91** | `[x]` |
+
+AC-6 was reassessed once with the exact verbose test list mapping every step-7 case to its passing test. AC-4's first two ballots were not accepted: its literal `.lock` clause conflicts with AC-5, which requires the one-time legacy migration to read and delete `<root>/.lock`. The accepted ballot supplies the behavioral proof that `.lock` is gone from the lock protocol (never created or used for acquisition/release) and that the sole remaining reference is the AC-5 migration. No box was ticked on a missing answer, a non-`noul` answer, or a score below `0.7`.

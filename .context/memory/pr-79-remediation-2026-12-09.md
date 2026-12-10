@@ -20,6 +20,8 @@ PR #79 merges with the proof-of-done skill binding every agent that loads it, an
 ## What shipped
 
 - Phase 1 of the PR #79 remediation (Markdown only): the `b-proof-of-done` skill now names a failed required gate with an authorized fix under **Still actionable**, and the **Proven** route records an explicit user override — the receipt shows that gate as failed and overridden and never as passed.
+- Phase 2: `FileStorageStore` now locks with a SQLite `BEGIN IMMEDIATE` transaction on `<root>/.lock.sqlite`; the lock-file protocol, PID liveness, reclamation, and publish identity check are gone. `close()` rolls back an active transaction and closes the connection, and `openStore` wires it for both file adapters. A one-time legacy `.lock` migration removes a dead PID, refuses a live one, and discards an old unreadable lock.
+- Phase 2 tests: the step-7 matrix covers second-connection exclusion, cross-process timeout, `SIGKILL` release, `SIGKILL` mid-staging recovery, two-process barrier, four-store × five-batch serialization (generation 20), the in-process lane, all three legacy-migration cases, `close()` release, and `.lock.sqlite` surviving the staging scan. Canonical and bundled `file-store.test.ts` each pass 60/60.
 - `skills/b-build/SKILL.md` and `skills/b-review/SKILL.md` were copied over their `plugins/buck-workflow/skills/` bundle copies so each pair is byte-identical; `b-proof-of-done` was deliberately not added to the bundle.
 - Two unrelated turn-memory files (`066fc3f2…`, `b08e346c…`) were removed from the branch.
 - `docs/buck-workflow.md:1458-1459` route mirror refreshed to match the skill text.
@@ -32,6 +34,9 @@ PR #79 merges with the proof-of-done skill binding every agent that loads it, an
 - A-3: `bun --bun vitest run scripts/codex-plugin.test.ts` — 7/7 pass.
 - Independent review `.context/2026-12-09.pr-79-remediation/review-phase-1.md` — Pass with warnings, zero in-plan issues; retained revision `da6f3303-040e-4a4e-a422-edff0c7f3c1a`, fingerprint matches the current in-scope bytes.
 - Native Jev acceptance (2026-12-09 repair, model `openrouter/typesafe/jev-1.14-20261014`): AC-2 `0.90`, AC-3 `0.95` on batch `jdgb-15eed742374c58ea`; AC-1 `0.96` on line-precise reassessment batch `jdgb-15eed757008c58ee` after an initial `0.06`. All accepted at the `>= 0.7` cutoff; the earlier unsupported stamps were reset and did not count.
+- Phase 2 native Jev acceptance: AC-5 `0.81`, AC-7 `0.88` on batch `jdgb-15eee09bff8c5971`; AC-6 `0.93` on reassessment `jdgb-15eee0abbccc5975`; AC-4 `0.91` on behavioral reassessment `jdgb-15eee0c6cf0c5978` after `0.54` and `0.37` (the literal `.lock` clause conflicts with the AC-5 migration).
+- Phase 2 bundle identity: `file-store.ts` `400552b4…`, `workflow-state.ts` `51c2fa4c…`, `file-store.test.ts` `0653f059…`; both pairs identical, bundled suite 60/60, `codex-plugin.test.ts` 7/7.
+- Guardrails: complexity pass (0 new, 0 hard-ceiling); unit gate red only with the 63 unique `FAIL` lines / 61 failed tests that also fail on the unmodified `1661096` baseline (no phase-2 regression); coverage null locally; CI decides on the final head in Phase 3.
 
 - `skills/b-proof-of-done/SKILL.md` — Read-back :57-59,63: Proven records an explicit user override shown as failed and overridden, never passed; Still actionable names a failed required gate with an authorized fix; :81 keeps 'a failed check ... is never a pass'.
 - `plugins/buck-workflow/skills/b-build/SKILL.md` — git hash-object equals canonical skills/b-build/SKILL.md (fa135087565e16ddfc4877d4169255efcfd3d529); diff -q clean.

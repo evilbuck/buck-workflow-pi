@@ -1,6 +1,6 @@
-import { assertEmptyOrReplay, emptySnapshot, quarantineMappedLegacy, revisionRow, rowRevision, rowKey, scopeSnapshot, validateSnapshot, type MigrationSnapshot } from "./migration.js";
+import { assertEmptyOrReplay, emptySnapshot, quarantineMappedLegacy, revisionRow, rowRevision, rowKey, scopeSnapshot, validateSnapshot, type MigrationInstallOptions, type MigrationSnapshot } from "./migration.js";
 import { createHash, randomUUID } from "node:crypto";
-import { link, mkdir, open, readdir, readFile, rename, rm, stat, writeFile, type FileHandle, type Stats } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ArtifactKey, ArtifactQuery, ArtifactRevision, CheckpointSeal, LifecycleRecord, LifecycleTransition, RunReceipt, ScopedCorrection, StorageStore } from "./contract.js";
@@ -45,6 +45,55 @@ const EMPTY: Manifest = { generation: 0, current: {}, revisions: {}, lifecycle: 
 /** Lock queues shared by every store instance over one root in this process; an entry is dropped as soon as it is idle. */
 const LOCK_LANES = new Map<string, { tail: Promise<void>; active: number }>();
 
+/** The minimal synchronous surface shared by `node:sqlite` DatabaseSync and `bun:sqlite` Database. */
+interface LockDatabase {
+  exec(sql: string): void;
+  close(): void;
+}
+
+type LockDatabaseConstructor = new (path: string) => LockDatabase;
+
+let lockDatabaseModule: Promise<LockDatabaseConstructor> | undefined;
+
+/**
+ * Resolves the crash-safe lock driver once. `node:sqlite` is preferred; `bun:sqlite` is imported through a
+ * non-literal specifier so the bundler and type-checker do not require it. Fails closed with a named error.
+ */
+function loadLockDatabase(): Promise<LockDatabaseConstructor> {
+  lockDatabaseModule ??= (async () => {
+    try {
+      const sqlite = await import("node:sqlite") as { DatabaseSync?: LockDatabaseConstructor };
+      if (typeof sqlite.DatabaseSync === "function") return sqlite.DatabaseSync;
+    } catch {
+      // Fall through to the Bun driver.
+    }
+    try {
+      const specifier = `bun${":sqlite"}`;
+      const sqlite = await import(specifier) as { Database?: LockDatabaseConstructor };
+      if (typeof sqlite.Database === "function") return sqlite.Database;
+    } catch {
+      // Both drivers unavailable: fail closed below.
+    }
+    throw new Error("file storage requires node:sqlite or bun:sqlite for a crash-safe lock");
+  })();
+  return lockDatabaseModule;
+}
+
+function lockBusy(error: unknown): boolean {
+  const detail = error as { errcode?: number; code?: string } | undefined;
+  return detail?.errcode === 5 || detail?.errcode === 6 || detail?.code === "SQLITE_BUSY" || detail?.code === "SQLITE_LOCKED";
+}
+
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // EPERM means the process exists but belongs to another user: treat it as live and fail closed.
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 function correctionStorageKey(correction: ScopedCorrection): string {
   return `${correction.key.projectId}\0${correction.key.branchId ?? ""}\0${keyId(correction.key)}\0${correction.idempotencyKey}`;
 }
@@ -78,7 +127,9 @@ export class FileStorageStore implements StorageStore {
   readonly #externalNamespace: boolean;
   readonly #subjectNamespace: boolean;
   readonly #migrationBranchId: string | undefined;
-  #lock: FileHandle | undefined;
+  #lockDb: LockDatabase | undefined;
+  #lockActive = false;
+  #legacyMigrated = false;
   #touched: string[] = [];
 
   constructor(options: FileStoreOptions) {
@@ -88,6 +139,19 @@ export class FileStorageStore implements StorageStore {
     this.#externalNamespace = options.externalNamespace ?? false;
     this.#subjectNamespace = options.subjectNamespace ?? false;
     this.#migrationBranchId = options.migrationBranchId;
+  }
+
+  /** Ends an active transaction and closes the lock connection. Idempotent: a second call is a no-op. */
+  close(): void {
+    const database = this.#lockDb;
+    if (!database) return;
+    this.#lockDb = undefined;
+    if (this.#lockActive) {
+      this.#lockActive = false;
+      try { database.exec("ROLLBACK"); }
+      catch { /* the connection is closing; the kernel releases the transaction regardless */ }
+    }
+    database.close();
   }
 
   async read(key: ArtifactKey, revision?: string): Promise<ArtifactRevision | null> {
@@ -377,7 +441,8 @@ export class FileStorageStore implements StorageStore {
     return scopeSnapshot(snapshot);
   }
 
-  async installSnapshot(snapshot: MigrationSnapshot): Promise<void> {
+  async installSnapshot(snapshot: MigrationSnapshot, options?: MigrationInstallOptions): Promise<void> {
+    if (options?.merge) throw new Error("Merge install is not supported on this adapter");
     validateSnapshot(snapshot);
     await this.#locked(async () => {
       if (assertEmptyOrReplay(await this.#snapshot(await this.#load(), snapshot.projectId), snapshot)) return;
@@ -507,7 +572,7 @@ export class FileStorageStore implements StorageStore {
     const pending = join(this.#root, "projection.pending");
     const pendingNext = join(this.#root, ".projection.next");
     await writeFile(pendingNext, JSON.stringify({ generation: manifest.generation, ids: touched }), { mode: 0o600 });
-    await this.#assertLockHeld(join(this.#root, ".lock"));
+    // The transaction is the lock: a live holder cannot be displaced, so staging writes and renames need no identity re-check.
     await rename(pendingNext, pending);
     await rename(staging, join(this.#root, "manifest.json"));
     try {
@@ -639,97 +704,91 @@ export class FileStorageStore implements StorageStore {
 
   async #acquireLock(): Promise<void> {
     await mkdir(this.#root, { recursive: true, mode: 0o700 });
-    const lockPath = join(this.#root, ".lock");
+    const database = await this.#openLockDatabase();
+    if (!this.#legacyMigrated) {
+      await this.#migrateLegacyLock();
+      this.#legacyMigrated = true;
+    }
     const deadline = Date.now() + this.#timeout;
     for (;;) {
-      const handle = await this.#tryLock(lockPath);
-      if (handle) {
-        this.#lock = handle;
+      try {
+        database.exec("BEGIN IMMEDIATE");
+        this.#lockActive = true;
         return;
+      } catch (error) {
+        if (!lockBusy(error)) throw error;
+        if (Date.now() >= deadline) throw new Error("file storage lock timeout; another writer holds the store");
+        await new Promise((resolveWait) => setTimeout(resolveWait, 15));
       }
-      if (Date.now() >= deadline) throw new Error("file storage lock timeout; concurrent or abandoned writer");
-      await new Promise((resolveWait) => setTimeout(resolveWait, 15));
     }
   }
 
-  async #tryLock(lockPath: string): Promise<FileHandle | undefined> {
+  /** Opens the sidecar lock database lazily and keeps the connection until close(). */
+  async #openLockDatabase(): Promise<LockDatabase> {
+    if (this.#lockDb) return this.#lockDb;
+    const Database = await loadLockDatabase();
+    let database: LockDatabase | undefined;
     try {
-      const handle = await open(lockPath, "wx", 0o600);
-      await handle.writeFile(`${process.pid}\n`);
-      return handle;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      await this.#evictAbandoned(lockPath);
-      return undefined;
+      database = new Database(join(this.#root, ".lock.sqlite"));
+      database.exec("PRAGMA busy_timeout = 0");
+      this.#lockDb = database;
+      return database;
+    } catch {
+      database?.close();
+      throw new Error("file storage requires a writable state root for its lock database");
     }
   }
 
   /**
-   * Removes the lock at `lockPath` only when it is the abandoned one that was examined. The claim rename is atomic, so a
-   * lock that a live writer put there after the examination is moved back into place instead of being deleted.
+   * One-time upgrade boundary for the retired lock-file protocol. This is the only PID read left in the store; it
+   * fails closed on a live or unreadable lock instead of deleting a name another process may hold.
    */
-  async #evictAbandoned(lockPath: string): Promise<void> {
-    let examined: Stats;
-    try { examined = await stat(lockPath); }
-    catch (error) {
+  async #migrateLegacyLock(): Promise<void> {
+    const lockPath = join(this.#root, ".lock");
+    let raw: string;
+    try {
+      raw = await readFile(lockPath, "utf8");
+    } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-      throw error;
-    }
-    if (!(await this.#holderDead(lockPath))) return;
-    const claim = `${lockPath}.stale-${randomUUID()}`;
-    try { await rename(lockPath, claim); }
-    catch (error) {
-      // Released while it was examined: nothing is left to remove.
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-      throw error;
-    }
-    const moved = await stat(claim);
-    if (moved.ino === examined.ino && moved.dev === examined.dev) {
-      await rm(claim, { force: true });
+      await this.#discardUnreadableLegacyLock(lockPath);
       return;
     }
-    // A live writer took the vacant name between the liveness check and the claim: put its lock back.
-    try { await link(claim, lockPath); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
-    await rm(claim, { force: true });
-  }
-
-  async #holderDead(lockPath: string): Promise<boolean> {
-    try {
-      const pid = Number((await readFile(lockPath, "utf8")).trim());
-      if (!Number.isInteger(pid) || pid <= 0) return (await stat(lockPath)).mtimeMs + this.#timeout < Date.now();
-      process.kill(pid, 0);
-      return false;
-    } catch (error) {
-      // ENOENT is a lock released while it was read, not an abandoned one: the next attempt creates it anew.
-      return (error as NodeJS.ErrnoException).code === "ESRCH";
+    const pid = Number(raw.trim());
+    if (!Number.isInteger(pid) || pid <= 0) {
+      await this.#discardUnreadableLegacyLock(lockPath);
+      return;
     }
+    if (pidAlive(pid)) throw new Error(`legacy lock held by pid ${pid}; stop the other buck-workflow process before upgrading`);
+    await rm(lockPath, { force: true });
   }
 
-  /** True while the file at `lockPath` is the lock this instance opened, so no other writer evicted or replaced it. */
-  async #holdsLockFile(lockPath: string): Promise<boolean> {
-    const current = await stat(lockPath).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-      return null;
-    });
-    const held = await this.#lock?.stat();
-    return !!held && !!current && current.ino === held.ino && current.dev === held.dev;
-  }
-
-  async #assertLockHeld(lockPath: string): Promise<void> {
-    if (await this.#holdsLockFile(lockPath)) return;
-    throw new Error("file storage lock lost before commit; another writer replaced it");
+  async #discardUnreadableLegacyLock(lockPath: string): Promise<void> {
+    let mtimeMs: number;
+    try { mtimeMs = (await stat(lockPath)).mtimeMs; }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    if (mtimeMs + Math.max(this.#timeout, 2_000) < Date.now()) {
+      await rm(lockPath, { force: true });
+      return;
+    }
+    throw new Error("legacy lock unreadable; stop the other buck-workflow process before upgrading");
   }
 
   async #releaseLock(): Promise<void> {
-    const lockPath = join(this.#root, ".lock");
-    const handle = this.#lock;
-    if (!handle) return;
-    // Unlinks only this instance's own lock file; one a successor created after ours was evicted or replaced stays for its holder.
-    const held = await this.#holdsLockFile(lockPath);
-    this.#lock = undefined;
-    await handle.close();
-    if (held) await rm(lockPath, { force: true });
+    if (!this.#lockActive) return;
+    const database = this.#lockDb;
+    if (!database) { this.#lockActive = false; return; }
+    try {
+      database.exec("COMMIT");
+    } catch (error) {
+      try { database.exec("ROLLBACK"); }
+      catch { /* preserve the commit failure */ }
+      throw error;
+    } finally {
+      this.#lockActive = false;
+    }
   }
 
   #materialize(record: ManifestRecord, revisionId: string, bytes: Uint8Array): ArtifactRevision {
