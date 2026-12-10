@@ -167,7 +167,7 @@ Part B — storage and token attribution
 
 ## Recommended next step
 
-The lock remedy changed materially again: step 5 now replaces the lock protocol with a SQLite kernel-released transaction and step 6 deletes the lock-identity check. `plan-fix-pr-79-phases.md` and `phase-2-storage-lock-and-docs.md` still encode the rejected plain-delete remedy and the old three-case test set, so they are stale. Re-run `/skill:b-phase` (if your loader exposes it) to regenerate Phase 2 against this revised plan, then run `/b-build-hard` for Phase 2 and `/b-review` against the phase file.
+Phases 1 and 2 are complete: the skill text is consistent, the SQLite sidecar lock replaced the lock-file protocol, and the lock matrix and bundle sync pass. The remaining work is Phase 3 — correct the token-attribution retention sentence, push `feat/show-the-proof`, and confirm the final-head checks and bot reviews. Do not regenerate or rebuild Phase 2.
 
 ## Revision Log
 

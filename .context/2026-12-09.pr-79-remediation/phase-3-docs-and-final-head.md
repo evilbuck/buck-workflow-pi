@@ -46,6 +46,7 @@ Before writing, read the shipped code (`extensions/token-attribution/` and its d
 - Wait for checks to complete: `gh pr checks 79 --watch`. Required: `Unit tests`, `Guardrails contract`, and `Subject lifecycle policy` all pass on the new head.
 - Confirm bot reviews: `gh pr view 79 --comments` and the review threads — Cursor Bugbot and CodeRabbit must report no unresolved finding on the new head. Bugs previously withdrawn stay withdrawn (the skill is deliberately absent from the Codex bundle; `scripts/codex-plugin.test.ts` enforces a curated inventory; the `b-build` Verification step was retitled, not removed).
 - Rerun the **A-2** check on the final head: the `Guardrails contract` job exercises `portable executable access > keeps one branch and all workspace registrations under concurrent processes`. If it fails again, open a separate diagnosis outside this plan and record the failure in the PR conversation; do **not** attempt a storage fix for it here, and do not mark AC-9 as met while the required check is red.
+- After the checks are green, commit and push the completion record (phase status, AC-9, plan status, subject closure) as an appended commit; then confirm the checks pass on that pushed head. Do not rewrite the branch.
 - Do not merge the PR (out of scope).
 
 ## Assumptions
@@ -92,7 +93,8 @@ If executing this phase inside an OMP execution session:
 - AC-7 → `diff -q` exit 0 for the three storage canonical/bundled pairs.
 - Auxiliary → `scripts/codex-plugin.test.ts` 7/7; `docs/buck-workflow.md:491` still links the `b-proof-of-done` heading.
 - Final-head CI (head `b53018972abd3a79e29e0ec588f73d02bf5ed406`, run `48476022766`): `Subject lifecycle policy` pass, `Guardrails contract` pass, `Unit tests` **fail** — `serializes four spawned stores writing five batches each` exited 1 because `COMMIT` returned `SQLITE_BUSY`. Fixed in `#releaseLock` by retrying a busy commit within `lockTimeoutMs`; see `iterate-phase-3-final-head.md` and `review-phase-3-cycle2.md`.
-- Bot findings (CodeRabbit on `b530189`): deferred `close()` during an in-flight write, made release failure after publish non-fatal, and hardened the tests (spawn errors, holder reaping, staging poll, root chmod skip, wider probe windows). The legacy idle-process finding is A-6 out-of-scope and the bundle exclusion is deliberate; both are recorded in `review-phase-3-cycle3.md`. AC-9 stays open until the next head is green with no unresolved finding.
+- Bot findings (CodeRabbit on `b530189`): deferred `close()` during an in-flight write, made release failure after publish non-fatal, and hardened the tests (spawn errors, holder reaping, staging poll, root chmod skip, wider probe windows). The legacy idle-process finding is A-6 out-of-scope and the bundle exclusion is deliberate; both are recorded in `review-phase-3-cycle3.md`.
+- Cycle-4 bot fixes: `#operations` now counts from lane entry so a close cannot skip queued writers; lock-open errors keep their cause (only EACCES/EPERM/EROFS/SQLITE_CANTOPEN map to the writable-root error); the docs sentence names the deferred warning; step 10 records the completion-record push; the plan next step points at Phase 3. See `review-phase-3-cycle4.md`. The Codex-bundle request and the proof-of-doneness findings are out-of-plan and remain recorded, not claimed resolved.
 
 ## Acceptance judgment (native Jev)
 

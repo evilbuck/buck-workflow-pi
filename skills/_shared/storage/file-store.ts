@@ -80,8 +80,10 @@ function loadLockDatabase(): Promise<LockDatabaseConstructor> {
 }
 
 function lockBusy(error: unknown): boolean {
-  const detail = error as { errcode?: number; code?: string } | undefined;
-  return detail?.errcode === 5 || detail?.errcode === 6 || detail?.code === "SQLITE_BUSY" || detail?.code === "SQLITE_LOCKED";
+  if (!error || typeof error !== "object") return false;
+  const errcode = "errcode" in error && typeof error.errcode === "number" ? error.errcode : undefined;
+  const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
+  return errcode === 5 || errcode === 6 || code === "SQLITE_BUSY" || code === "SQLITE_LOCKED";
 }
 
 function pidAlive(pid: number): boolean {
@@ -705,19 +707,18 @@ export class FileStorageStore implements StorageStore {
     const { promise, resolve: release } = Promise.withResolvers<void>();
     lane.tail = promise;
     lane.active += 1;
+    // Count from entry so a close during acquisition or while queued behind another writer is deferred, not missed.
+    this.#operations += 1;
     try {
       await predecessor;
       try {
         await this.#acquireLock();
-        this.#operations += 1;
         try { return await operation(); }
-        finally {
-          await this.#releaseLock();
-          this.#operations -= 1;
-          if (this.#operations === 0 && this.#closeRequested) this.#finishClose();
-        }
+        finally { await this.#releaseLock(); }
       } finally { release(); }
     } finally {
+      this.#operations -= 1;
+      if (this.#operations === 0 && this.#closeRequested) this.#finishClose();
       if ((lane.active -= 1) === 0 && LOCK_LANES.get(this.#root) === lane) LOCK_LANES.delete(this.#root);
     }
   }
@@ -753,9 +754,15 @@ export class FileStorageStore implements StorageStore {
       database.exec("PRAGMA busy_timeout = 0");
       this.#lockDb = database;
       return database;
-    } catch {
+    } catch (error) {
       database?.close();
-      throw new Error("file storage requires a writable state root for its lock database");
+      const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : undefined;
+      const errcode = error && typeof error === "object" && "errcode" in error && typeof error.errcode === "number" ? error.errcode : undefined;
+      // EACCES/EPERM/EROFS and SQLITE_CANTOPEN mean the root is not writable; keep every other cause visible.
+      if (code === "EACCES" || code === "EPERM" || code === "EROFS" || errcode === 14) {
+        throw new Error("file storage requires a writable state root for its lock database", { cause: error });
+      }
+      throw new Error(`file storage could not open its lock database: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
   }
 
