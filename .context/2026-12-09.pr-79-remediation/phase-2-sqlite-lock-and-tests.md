@@ -110,7 +110,27 @@ Run `bun scripts/sync-storage-bundle.ts`. It copies `skills/_shared/storage` (in
 
 ## Verification
 
-- `bun --bun vitest run skills/_shared/scripts/file-store.test.ts plugins/buck-workflow/skills/_shared/scripts/file-store.test.ts` passes, including every case in step 7.
+- Canonical suite: `bun --bun vitest run skills/_shared/scripts/file-store.test.ts` passes, including every case in step 7.
+- Bundled suite: it is outside `vite.config.ts`'s `include`, so a file path on the command line is filtered out by that config and the run reports no test files. Use a scoped config in the repo root, then remove it:
+
+```sh
+cat > .vitest-bundled.config.mjs <<'EOF'
+import { defineConfig } from "vitest/config";
+export default defineConfig({
+  root: process.cwd(),
+  test: {
+    testTimeout: 30_000,
+    setupFiles: ["scripts/vitest-identity-setup.ts"],
+    include: ["plugins/buck-workflow/skills/_shared/scripts/file-store.test.ts"],
+  },
+});
+EOF
+bun --bun vitest run --config .vitest-bundled.config.mjs
+rm .vitest-bundled.config.mjs
+```
+
+Both runs must match test-for-test; each suite's spawned children import the `file-store.ts` adjacent to the test file that spawns them, so the bundled run exercises the bundled store rather than the canonical one.
+
 - `bun scripts/sync-storage-bundle.ts`, then `diff -q` reports no difference for each canonical/bundled pair: `skills/_shared/storage/file-store.ts`, `skills/_shared/scripts/workflow-state.ts`, `skills/_shared/scripts/file-store.test.ts` (AC-7).
 - `bun --bun vitest run scripts/codex-plugin.test.ts` passes after the bundle changes.
 - `tsc --noEmit` reports no error at `file-store.ts:3` (`link`, `open`, `stat`, `FileHandle`, `Stats` gone). The `Promise.withResolvers` error at `file-store.ts` (`lib` setting) is present on `master`; compare only this file and do not chase that error.

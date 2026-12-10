@@ -3,8 +3,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ArtifactKey, ArtifactRevision } from "../storage/contract.js";
 import { defineStorageConformance } from "../storage/conformance.js";
@@ -94,7 +95,8 @@ async function waitForLockHolder(root: string): Promise<void> {
   throw new Error("writer did not acquire the lock database");
 }
 
-const storeModule = resolve("skills/_shared/storage/file-store.ts");
+/** Spawned children import the store adjacent to this test, so the bundled copy tests the bundled store. */
+const storeModule = resolve(dirname(fileURLToPath(import.meta.url)), "../storage/file-store.ts");
 
 interface ChildCapture {
   out: string;
