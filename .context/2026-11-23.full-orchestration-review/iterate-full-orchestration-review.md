@@ -47,7 +47,7 @@ Prior cycle (2026-11-25) stays closed: fixture residue removed from the worktree
 - **File**: branch `feat/buck-loop-goal-skill` (tracks `origin/feat/buck-loop-goal-skill`)
 - **Problem**: The orchestration commits still sit on a branch named for unrelated prior work. Left to the user on the prior cycle.
 - **Suggested approach**: Move to a dedicated branch before the PR.
-- **Resolution (2026-11-25)**: Moved to `feat/full-orchestration-review` (from subject slug per the skill's protected-branch convention). Nothing was staged, so there was nothing to lose: all prior-cycle deletions and the stage-map/SKILL.md fixes were unstaged worktree changes and carried over intact (verified: `same hint` ×5, major/newly-complex guard note, `run → blocked` step, `2 or more` caps). `origin/feat/buck-loop-goal-skill` untouched at `d60c8c5`.
+- **Resolution (2026-11-25, corrected)**: Branch move reverted per user correction — work stays on `feat/buck-loop-goal-skill` and will re-push there. The move was undone (`checkout` back, temporary branch deleted, fixes restored onto this branch as uncommitted changes and verified intact). Branch rename is declined; the warning is closed as "won't fix" on the branch-name point.
 
 ## Recommended Workflow
 

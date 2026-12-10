@@ -11,7 +11,6 @@
  * draft/baseline comparison in `deriveStageUpdates` is the partial-write
  * boundary: untouched categories never materialize a write.
  */
-import { decodeKittyPrintable, fuzzyFilter, matchesKey, truncateToWidth, visibleWidth, type KeybindingsManager } from "@mariozechner/pi-tui";
 import {
   BUCK_STAGE_KEYS,
   type BuckModelCandidate,
@@ -31,13 +30,79 @@ export interface ModelPickerTheme {
   bold(text: string): string;
 }
 
+type PickerAction = "tui.select.cancel" | "tui.select.confirm" | "tui.select.up" | "tui.select.down"
+  | "tui.editor.deleteCharBackward";
+type PickerKeybindings = { matchesId(id: string, action: PickerAction): boolean }
+  | { matches(raw: string, action: PickerAction): boolean };
+
+interface PickerKey {
+  id: string | undefined;
+  raw: string;
+  text?: string;
+}
+
+interface PickerTui {
+  pressedKeys(data: string): PickerKey[];
+  truncate(text: string, width: number, pad?: boolean): string;
+  visibleWidth(text: string): number;
+  fuzzyFilter<T>(items: T[], query: string, key: (item: T) => string): T[];
+}
+
+export type LoadPickerTui = (keybindings: PickerKeybindings) => PickerTui | Promise<PickerTui>;
+
+type RawPickerTui = Pick<PickerTui, "visibleWidth" | "fuzzyFilter"> & {
+  truncateToWidth(text: string, width: number, ellipsis?: undefined, pad?: boolean): string;
+  parseKey(raw: string): string | undefined;
+  isKeyRelease(raw: string): boolean;
+  decodePrintableKey(raw: string): string | undefined;
+};
+
+export function rawPickerTui(tui: RawPickerTui): PickerTui {
+  return {
+    truncate: (text, width, pad) => tui.truncateToWidth(text, width, undefined, pad),
+    visibleWidth: tui.visibleWidth,
+    fuzzyFilter: tui.fuzzyFilter,
+    pressedKeys: (raw) => tui.isKeyRelease(raw) ? [] : [{
+      id: tui.parseKey(raw),
+      raw,
+      text: tui.decodePrintableKey(raw) ?? (/^[!-~]$/.test(raw) ? raw : undefined),
+    }],
+  };
+}
+
+export interface ProfileEditorView {
+  render(width: number): string[];
+  invalidate(): void;
+  handleInput(data: string): void;
+}
+
+export async function loadOmpPickerTui(keybindings: PickerKeybindings): Promise<PickerTui> {
+  // OMP 18 provides raw-input helpers at the package root; only OMP 19 has these subpaths.
+  if ("matchesId" in keybindings) {
+    const [{ decodeInput }, { truncate, visibleWidth }, { fuzzyFilter }] = await Promise.all([
+      import("@oh-my-pi/pi-tui/driver/input/decoder"),
+      import("@oh-my-pi/pi-tui/text/width"),
+      import("@oh-my-pi/pi-coding-agent/utils/fuzzy"),
+    ]);
+    return {
+      truncate: (text, width, pad) => truncate(text, width, undefined, pad),
+      visibleWidth,
+      fuzzyFilter,
+      pressedKeys: (data) => decodeInput(data).flatMap((event) =>
+        event.type === "key" && event.key.kind !== "release" ? [event.key] : []),
+    };
+  }
+  // The raw-key manager identifies the OMP 18 API, which the OMP 19 types no longer describe.
+  return rawPickerTui(await import("@oh-my-pi/pi-tui") as unknown as RawPickerTui);
+}
+
 export interface ModelPickerHost {
   custom?: <T>(factory: (
-    tui: { requestRender(): void; terminal?: { rows?: number } },
+    host: { requestRender(): void; size?(): { rows: number }; terminal?: { rows?: number } },
     theme: ModelPickerTheme,
-    keybindings: KeybindingsManager,
+    keybindings: PickerKeybindings,
     done: (result: T) => void,
-  ) => { render(width: number): string[]; invalidate(): void; handleInput?(data: string): void }, options?: {
+  ) => ProfileEditorView | Promise<ProfileEditorView>, options?: {
     // Overlay mount keeps host-global chords (e.g. ctrl+t) from being consumed pre-focus.
     overlay?: boolean;
   }) => Promise<T>;
@@ -176,7 +241,7 @@ export interface ProfileEditorHost {
   ownerships: Record<BuckStageKey, string>;
   available: readonly string[];
   theme: ModelPickerTheme;
-  keybindings: KeybindingsManager;
+  keybindings: PickerKeybindings;
   done(outcome: ProfileEditorOutcome): void;
   requestRender(): void;
   terminalRows?(): number | undefined;
@@ -202,14 +267,18 @@ function wrapIndex(index: number, length: number): number {
   return ((index % length) + length) % length;
 }
 
-export function createProfileEditor(input: ProfileEditorHost): {
-  render(width: number): string[];
-  invalidate(): void;
-  handleInput(data: string): void;
-} {
+export function createProfileEditor(
+  input: ProfileEditorHost,
+  { pressedKeys, truncate, visibleWidth, fuzzyFilter }: PickerTui,
+): ProfileEditorView {
   const state = input.state;
   let finished = false;
   let lastWidth = MIN_EDITOR_WIDTH;
+  const { keybindings } = input;
+  const matches = (key: PickerKey, action: PickerAction) =>
+    "matchesId" in keybindings
+      ? key.id !== undefined && keybindings.matchesId(key.id, action)
+      : keybindings.matches(key.raw, action);
 
   const emit = (outcome: ProfileEditorOutcome): void => {
     if (finished) return;
@@ -235,7 +304,7 @@ export function createProfileEditor(input: ProfileEditorHost): {
     );
 
   const cell = (text: string, width: number): string =>
-    truncateToWidth(text, width, "…", true);
+    truncate(text, width, true);
 
   const tabStrip = (width: number): string => {
     const parts = EDITOR_TAB_LABELS.map((label, index) =>
@@ -249,7 +318,7 @@ export function createProfileEditor(input: ProfileEditorHost): {
     }
     const prefix = start > 0 ? "‹" : "";
     const suffix = end < parts.length ? "›" : "";
-    return truncateToWidth(`${prefix}${parts.slice(start, end).join("")}${suffix}`, width);
+    return truncate(`${prefix}${parts.slice(start, end).join("")}${suffix}`, width);
   };
 
   const selectedRowText = (key: BuckStageKey, index: number, focused: boolean): string => {
@@ -308,7 +377,7 @@ export function createProfileEditor(input: ProfileEditorHost): {
       lines.push(`${cell(left, leftWidth)}│${cell(right, rightWidth)}`);
     }
     lines.push(input.theme.fg("muted", `! unavailable · filter: ${view.query}`));
-    return lines.map((line) => truncateToWidth(line, width));
+    return lines.map((line) => truncate(line, width));
   };
 
   const savePane = (width: number): string[] => {
@@ -317,7 +386,7 @@ export function createProfileEditor(input: ProfileEditorHost): {
     const lines: string[] = [input.theme.fg("accent", input.theme.bold("> [ Save ]"))];
     if (changed.length === 0) {
       lines.push(input.theme.fg("muted", "  No deliberate edits yet"));
-      return lines.map((line) => truncateToWidth(line, width));
+      return lines.map((line) => truncate(line, width));
     }
     // Rows held back: the Save button itself, then one row for the "+N more"
     // tail so the button and the tail always fit; the edit list never pushes
@@ -330,7 +399,7 @@ export function createProfileEditor(input: ProfileEditorHost): {
     }
     const hidden = changed.length - shown.length;
     if (hidden > 0) lines.push(input.theme.fg("muted", `  +${hidden} more edit(s)`));
-    return lines.map((line) => truncateToWidth(line, width));
+    return lines.map((line) => truncate(line, width));
   };
 
   const paint = (width: number): string[] => {
@@ -342,7 +411,7 @@ export function createProfileEditor(input: ProfileEditorHost): {
         title,
         input.theme.fg("muted", "Resize to at least 60 columns x 10 rows to edit models."),
         input.theme.fg("muted", "Esc cancels without changes."),
-      ].map((line) => truncateToWidth(line, width));
+      ].map((line) => truncate(line, width));
     }
     const onSaveTab = state.tab === SAVE_TAB;
     const help = onSaveTab
@@ -365,16 +434,16 @@ export function createProfileEditor(input: ProfileEditorHost): {
       lines.push(...categoryPane(key as BuckStageKey, width));
     }
     const limit = input.terminalRows?.() ?? 24;
-    return lines.slice(0, limit).map((line) => truncateToWidth(line, width));
+    return lines.slice(0, limit).map((line) => truncate(line, width));
   };
 
-  const handleTabNav = (data: string): boolean => {
-    if (matchesKey(data, "tab")) {
+  const handleTabNav = (key: PickerKey): boolean => {
+    if (key.id === "tab") {
       state.tab = wrapIndex(state.tab + 1, EDITOR_TAB_LABELS.length);
       input.requestRender();
       return true;
     }
-    if (matchesKey(data, "shift+tab")) {
+    if (key.id === "shift+tab") {
       state.tab = wrapIndex(state.tab - 1, EDITOR_TAB_LABELS.length);
       input.requestRender();
       return true;
@@ -382,34 +451,34 @@ export function createProfileEditor(input: ProfileEditorHost): {
     return false;
   };
 
-  const handleThinking = (data: string): boolean => {
-    if (state.tab >= SAVE_TAB || !matchesKey(data, "ctrl+t")) return false;
+  const handleThinking = (key: PickerKey): boolean => {
+    if (state.tab >= SAVE_TAB || key.id !== "ctrl+t") return false;
     emit({ kind: "thinking-request", stage: stageKey(), resume: cloneState(state) });
     return true;
   };
 
-  const handleSaveTab = (data: string): boolean => {
-    if (!input.keybindings.matches(data, "tui.select.confirm") && !matchesKey(data, "space")) {
+  const handleSaveTab = (key: PickerKey): boolean => {
+    if (!matches(key, "tui.select.confirm") && key.id !== "space") {
       return false;
     }
     emit({ kind: "submit", drafts: cloneDrafts(state.drafts) });
     return true;
   };
 
-  const handleColumnNav = (data: string): boolean => {
+  const handleColumnNav = (key: PickerKey): boolean => {
     const view = state.views[stageKey()];
-    if (matchesKey(data, "left")) {
+    if (key.id === "left") {
       view.focus = "selected";
       input.requestRender();
       return true;
     }
-    if (matchesKey(data, "right")) {
+    if (key.id === "right") {
       view.focus = "catalog";
       input.requestRender();
       return true;
     }
-    const up = input.keybindings.matches(data, "tui.select.up");
-    const down = input.keybindings.matches(data, "tui.select.down");
+    const up = matches(key, "tui.select.up");
+    const down = matches(key, "tui.select.down");
     if (!up && !down) return false;
     const delta = up ? -1 : 1;
     if (view.focus === "selected") {
@@ -423,8 +492,8 @@ export function createProfileEditor(input: ProfileEditorHost): {
     return true;
   };
 
-  const handleToggle = (data: string): boolean => {
-    const isToggle = matchesKey(data, "space") || input.keybindings.matches(data, "tui.select.confirm");
+  const handleToggle = (event: PickerKey): boolean => {
+    const isToggle = event.id === "space" || matches(event, "tui.select.confirm");
     if (!isToggle) return false;
     const key = stageKey();
     const view = state.views[key];
@@ -454,16 +523,15 @@ export function createProfileEditor(input: ProfileEditorHost): {
     return true;
   };
 
-  const handleQueryEdit = (data: string): boolean => {
+  const handleQueryEdit = (key: PickerKey): boolean => {
     const view = state.views[stageKey()];
-    if (input.keybindings.matches(data, "tui.editor.deleteCharBackward")) {
+    if (matches(key, "tui.editor.deleteCharBackward")) {
       view.query = view.query.slice(0, -1);
       view.catalogCursor = 0;
       input.requestRender();
       return true;
     }
-    const printable = decodeKittyPrintable(data)
-      ?? (data.length === 1 && data >= "!" && data <= "~" ? data : undefined);
+    const printable = key.text;
     if (printable === undefined) return false;
     view.query += printable;
     view.catalogCursor = 0;
@@ -471,25 +539,28 @@ export function createProfileEditor(input: ProfileEditorHost): {
     return true;
   };
 
+  const handleKey = (key: PickerKey): void => {
+    if (matches(key, "tui.select.cancel")) {
+      emit({ kind: "cancel" });
+      return;
+    }
+    if (resizeNeeded() || handleTabNav(key) || handleThinking(key)) return;
+    if (state.tab === SAVE_TAB) {
+      handleSaveTab(key);
+      return;
+    }
+    if (handleColumnNav(key) || handleToggle(key)) return;
+    handleQueryEdit(key);
+  };
+
   return {
     invalidate() {},
     render: paint,
     handleInput(data: string) {
-      if (finished) return;
-      if (input.keybindings.matches(data, "tui.select.cancel")) {
-        emit({ kind: "cancel" });
-        return;
+      for (const key of pressedKeys(data)) {
+        if (finished) return;
+        handleKey(key);
       }
-      if (resizeNeeded()) return;
-      if (handleTabNav(data)) return;
-      if (handleThinking(data)) return;
-      if (state.tab === SAVE_TAB) {
-        handleSaveTab(data);
-        return;
-      }
-      if (handleColumnNav(data)) return;
-      if (handleToggle(data)) return;
-      handleQueryEdit(data);
     },
   };
 }

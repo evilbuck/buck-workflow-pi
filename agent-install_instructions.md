@@ -179,7 +179,7 @@ pi -e git:github.com/evilbuck/buck-workflow-pi
 |---|---|
 | Skills | discovered from the package's `skills/` dir (per `pi.skills` in `package.json`) |
 | Prompts (slash commands) | discovered from the package's `prompts/` dir (per `pi.prompts` in `package.json`) |
-| Extensions | `./extensions/index.ts` (per `pi.extensions`) |
+| Extensions | `./extensions/pi-entry.ts` (per `pi.extensions`) |
 | Bootstrap | symlink to `GLOBAL_OR_PROJECT-AGENTS.md` at `~/.pi/agent/AGENTS.md` — `bun scripts/install.ts --harness pi` |
 
 ### Verify

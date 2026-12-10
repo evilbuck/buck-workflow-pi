@@ -46,7 +46,7 @@
   },
   "pi": {
     "extensions": [
-      "./extensions/index.ts"
+      "./extensions/pi-entry.ts"
     ],
     "prompts": [
       "./prompts"
@@ -67,6 +67,7 @@
     ]
   },
   "dependencies": {
+    "@sinclair/typebox": "^0.34.52",
     "@typesafe-ai/sdk": "^0.6.0",
     "pg": "^8.23.0",
     "typescript": "^6.0.3",
@@ -75,17 +76,13 @@
   },
   "peerDependencies": {
     "@mariozechner/pi-coding-agent": "*",
-    "@oh-my-pi/pi-coding-agent": "18.1.17",
-    "@sinclair/typebox": "*"
+    "@oh-my-pi/pi-coding-agent": "18.1.17 || ^19.2.1"
   },
   "peerDependenciesMeta": {
     "@mariozechner/pi-coding-agent": {
       "optional": true
     },
     "@oh-my-pi/pi-coding-agent": {
-      "optional": true
-    },
-    "@sinclair/typebox": {
       "optional": true
     }
   },
@@ -115,8 +112,9 @@
     "@mariozechner/pi-ai": "0.73.1",
     "@mariozechner/pi-coding-agent": "0.73.1",
     "@mariozechner/pi-tui": "0.73.1",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1",
+    "@oh-my-pi/pi-tui": "^19.2.1",
     "@playwright/test": "^1.60.0",
-    "@sinclair/typebox": "^0.34.52",
     "@vitest/coverage-v8": "^4.1.11",
     "tsx": "^4.21.0",
     "vitest": "^4.1.5"
