@@ -120,7 +120,7 @@ For a plan or phase review with decision-closure assumptions or material risks, 
 
 New discoveries outside the accepted scope follow the existing out-of-plan route (`/b-plan` → `/b-build`), not `/b-iterate`. These checks assess implementation against the accepted plan or phase and its own safety claims; do not reassess architectural choices or reopen settled decisions.
 
-For each step, mark status:
+For each step, mark status using the evidence standard in `skills/b-proof-of-done/SKILL.md` (an already-ticked box, a green guardrail alone, or a second model agreeing is not proof; verify direct, current observations at the intended target):
 - ✅ **complete** — appears done, **direct current-state evidence found** (file:line, passing test, CLI output, screenshot — not just a status field or commit hash)
 - 🔄 **partial** — some evidence, **with the missing piece named** ("Step 1 done; Step 2 missing the type-import of `Foo`")
 - ❌ **missing** — no evidence found, **paired with a fix proposal** in the `iterate-*.md` artifact
