@@ -26,7 +26,7 @@ format: discrete
 
 | Phase | Status | Difficulty | omp_execution | File |
 |-------|--------|------------|---------------|------|
-| 1: Skill Text Consistency | completed | easy | none | [phase-1-skill-text-consistency.md](phase-1-skill-text-consistency.md) |
+| 1: Skill Text Consistency | completed (native Jev acceptance verified) | easy | none | [phase-1-skill-text-consistency.md](phase-1-skill-text-consistency.md) |
 | 2: SQLite Kernel-Released Lock and Lock Test Matrix | pending | hard | none | [phase-2-sqlite-lock-and-tests.md](phase-2-sqlite-lock-and-tests.md) |
 | 3: Token-Attribution Docs, Push, and Final-Head Verification | pending | medium | none | [phase-3-docs-and-final-head.md](phase-3-docs-and-final-head.md) |
 
@@ -99,7 +99,7 @@ Use this overview as the durable navigation map for an OMP execution session. Fo
 
 ## Execution Checklist
 
-- [ ] Phase 1: Skill Text Consistency — build → review → iterate if in-plan issues → docs if doc impact → save → commit
+- [x] Phase 1: Skill Text Consistency — build → review → iterate if in-plan issues → docs if doc impact → save → commit
 - [ ] Phase 2: SQLite Kernel-Released Lock and Lock Test Matrix — build → review → iterate if in-plan issues → docs if doc impact → save → commit
 - [ ] Phase 3: Token-Attribution Docs, Push, and Final-Head Verification — build → review → iterate if in-plan issues → docs if doc impact → save → commit → push → confirm CI and bot reviews
 

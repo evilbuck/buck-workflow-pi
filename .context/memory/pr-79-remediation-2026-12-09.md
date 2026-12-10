@@ -30,7 +30,8 @@ PR #79 merges with the proof-of-done skill binding every agent that loads it, an
 - AC-2: `git hash-object` equal for both canonical/bundled pairs (`fa135087…`, `70b5470e…`); `diff -q` reports no difference.
 - AC-3: both turn-memory files are tracked deletions and absent from the working tree.
 - A-3: `bun --bun vitest run scripts/codex-plugin.test.ts` — 7/7 pass.
-- Independent review `.context/2026-12-09.pr-79-remediation/review-phase-1.md` — Pass with warnings, zero in-plan issues; retained revision `c0112681-db44-4ea7-bf6a-be2b4e3dc304`.
+- Independent review `.context/2026-12-09.pr-79-remediation/review-phase-1.md` — Pass with warnings, zero in-plan issues; retained revision `da6f3303-040e-4a4e-a422-edff0c7f3c1a`, fingerprint matches the current in-scope bytes.
+- Native Jev acceptance (2026-12-09 repair, model `openrouter/typesafe/jev-1.14-20261014`): AC-2 `0.90`, AC-3 `0.95` on batch `jdgb-15eed742374c58ea`; AC-1 `0.96` on line-precise reassessment batch `jdgb-15eed757008c58ee` after an initial `0.06`. All accepted at the `>= 0.7` cutoff; the earlier unsupported stamps were reset and did not count.
 
 - `skills/b-proof-of-done/SKILL.md` — Read-back :57-59,63: Proven records an explicit user override shown as failed and overridden, never passed; Still actionable names a failed required gate with an authorized fix; :81 keeps 'a failed check ... is never a pass'.
 - `plugins/buck-workflow/skills/b-build/SKILL.md` — git hash-object equals canonical skills/b-build/SKILL.md (fa135087565e16ddfc4877d4169255efcfd3d529); diff -q clean.
@@ -43,5 +44,5 @@ PR #79 merges with the proof-of-done skill binding every agent that loads it, an
 ## Notes
 
 - Guardrails skipped: every phase path is Markdown or a `.context/` bookkeeping deletion (docs-only).
-- `jev` was unavailable (`TYPESAFE_API_KEY` unset); acceptance boxes were stamped from the direct receipts above and the independent review.
+- The earlier `jev` (TypeSafe API key) failure was superseded: acceptance was verified through the native `judgeBatch` route against OpenRouter Jev, not by the evidence list or the independent review.
 - Out-of-plan findings surfaced by review, routed to a future `/b-plan`: b-review has no status for a failed-and-overridden gate; the `b-review` pointer drops a `b-proof-of-done` qualifier; "recorded in session memory" is unreachable for standalone tasks; a "complete but not passed" bridge could be stated.
