@@ -28,7 +28,7 @@ format: discrete
 |-------|--------|------------|---------------|------|
 | 1: Skill Text Consistency | completed (native Jev acceptance verified) | easy | none | [phase-1-skill-text-consistency.md](phase-1-skill-text-consistency.md) |
 | 2: SQLite Kernel-Released Lock and Lock Test Matrix | completed (native Jev acceptance verified) | hard | none | [phase-2-sqlite-lock-and-tests.md](phase-2-sqlite-lock-and-tests.md) |
-| 3: Token-Attribution Docs, Push, and Final-Head Verification | pending | medium | none | [phase-3-docs-and-final-head.md](phase-3-docs-and-final-head.md) |
+| 3: Token-Attribution Docs, Push, and Final-Head Verification | in-progress (docs verified; push and CI pending) | medium | none | [phase-3-docs-and-final-head.md](phase-3-docs-and-final-head.md) |
 
 ## Dependency Matrix
 

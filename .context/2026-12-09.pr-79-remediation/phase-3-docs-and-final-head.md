@@ -1,5 +1,5 @@
 ---
-status: pending
+status: in-progress
 phase: 3
 order: 3
 plan: plan-fix-pr-79.md
@@ -14,7 +14,7 @@ from_plan_steps: [9, 10]
 depends_on: [1, 2]
 dependency_type: HARD
 acceptance_criteria:
-  - "[ ] AC-8: `docs/oh-my-pi.md` describes background retention and the bounded shutdown wait."
+  - "[x] AC-8: `docs/oh-my-pi.md` describes background retention and the bounded shutdown wait."
   - "[ ] AC-9: On the final head, `Unit tests` and `Guardrails contract` both pass."
   - "[ ] AC-1 through AC-7 re-verified on the pushed head: skill routes and bundle-identical skill copies, turn-memory files absent, SQLite sidecar lock with no `.lock` path, legacy migration, the lock test matrix, and byte-identical storage bundles."
 completed_at: null
@@ -79,3 +79,26 @@ If executing this phase inside an OMP execution session:
 4. Run `/b-save` to consolidate memory, draft commits, and phase state.
 5. Run `/b-commit` to checkpoint durable state, then push and complete the final-head confirmation (step 10).
 6. If the phase is incomplete (checks red, bot findings open), leave `status: in-progress` so the session resumes here next turn.
+
+## Acceptance evidence
+
+- AC-8 → `docs/oh-my-pi.md:111` → read-back: "Delivery handlers persist in the background and warn on persistence failure without interrupting the host response; shutdown waits at most one second for pending writes and warns when any are still pending." Code proof: `extensions/token-attribution/index.ts:350` (`void database().insert(record)` — not awaited), `:16` (`SHUTDOWN_DRAIN_MS = 1_000`), `:370-380` (race against the timer; warns "Token attribution still pending at shutdown…"), test `wire.test.ts:154`.
+- AC-9 → pending the pushed head's `Unit tests` and `Guardrails contract` checks.
+- AC-1 → `skills/b-proof-of-done/SKILL.md:56-63,81` read-back (override completion + failed-gate case + never-a-pass).
+- AC-2 → `diff -q` exit 0 for `skills/b-build/SKILL.md` and `skills/b-review/SKILL.md` against their bundle copies.
+- AC-3 → both turn-memory paths absent from the tree and `HEAD`.
+- AC-4/AC-5 → `BEGIN IMMEDIATE`, `.lock.sqlite`, timeout and legacy errors present; old lock methods absent; `close: () => store.close()` wired for both file adapters.
+- AC-6 → `bun --bun vitest run skills/_shared/scripts/file-store.test.ts` → 60/60.
+- AC-7 → `diff -q` exit 0 for the three storage canonical/bundled pairs.
+- Auxiliary → `scripts/codex-plugin.test.ts` 7/7; `docs/buck-workflow.md:491` still links the `b-proof-of-done` heading.
+
+## Acceptance judgment (native Jev)
+
+Provider route: `openrouter/typesafe/jev-1.14-20261014` (employ profile `modelRoles.judge = openrouter/~typesafe/jev-latest`), verified from `judgeBatch` status. Cutoff: `noul >= 0.7`.
+
+| Batch | Criterion | noul | Decision |
+|---|---|---|---|
+| `jdgb-15eee18de68c5998` | criterion_1 (AC-8) | **0.33** | leave open |
+| `jdgb-15eee19460cc599b` | criterion_1 (AC-8 reassessment) | **0.97** | `[x]` |
+
+AC-8's first ballot used the mixed AC-1…AC-8 evidence file; the reassessment supplied the focused docs sentence plus the three code facts. AC-9 is not judged until the pushed head's checks complete; the phase stays `in-progress` until then.
