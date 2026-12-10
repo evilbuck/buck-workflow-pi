@@ -1,7 +1,7 @@
 ---
-status: active
+status: completed
 date: 2026-12-09
-updated: 2026-12-09
+updated: 2026-12-10
 subject: 2026-12-09.pr-79-remediation
 topics: [b-proof-of-done, file-storage, locking, pr-review, token-attribution]
 research: []
@@ -144,15 +144,15 @@ Part B — storage and token attribution
 
 ## Acceptance criteria
 
-- [ ] AC-1: The skill's Still actionable route names a failed required gate, and its Proven route describes completion with a recorded user override.
-- [ ] AC-2: `skills/b-build/SKILL.md` and `skills/b-review/SKILL.md` are byte-identical to their bundled copies.
-- [ ] AC-3: The two turn-memory files are absent from the branch.
-- [ ] AC-4: `FileStorageStore` takes its lock with `BEGIN IMMEDIATE` on `<root>/.lock.sqlite`; `#tryLock`, `#evictAbandoned`, `#holderDead`, `#holdsLockFile`, `#assertLockHeld`, and the `.lock` path are gone; `close()` ends the transaction and the connection, and `openStore` wires it for both file adapters.
-- [ ] AC-5: A legacy `.lock` with a dead PID is removed, with a live PID throws the named error, and `#publish` carries no lock-identity check — only a comment naming the transaction as the lock.
-- [ ] AC-6: The lock cases in step 7 pass — second-connection exclusion, cross-process timeout, `SIGKILL` release, `SIGKILL` mid-publish recovery, two-process serialization, four-by-five multi-process, lane sibling, all three legacy-migration cases, `close()` release, and the staging-file check — together with the rest of `file-store.test.ts`.
-- [ ] AC-7: The bundled `file-store.ts`, `file-store.test.ts`, and `workflow-state.ts` are byte-identical to the canonical files.
-- [ ] AC-8: `docs/oh-my-pi.md` describes background retention and the bounded shutdown wait.
-- [ ] AC-9: On the final head, `Unit tests` and `Guardrails contract` both pass.
+- [x] AC-1: The skill's Still actionable route names a failed required gate, and its Proven route describes completion with a recorded user override.
+- [x] AC-2: `skills/b-build/SKILL.md` and `skills/b-review/SKILL.md` are byte-identical to their bundled copies.
+- [x] AC-3: The two turn-memory files are absent from the branch.
+- [x] AC-4: `FileStorageStore` takes its lock with `BEGIN IMMEDIATE` on `<root>/.lock.sqlite`; `#tryLock`, `#evictAbandoned`, `#holderDead`, `#holdsLockFile`, `#assertLockHeld`, and the `.lock` path are gone; `close()` ends the transaction and the connection, and `openStore` wires it for both file adapters.
+- [x] AC-5: A legacy `.lock` with a dead PID is removed, with a live PID throws the named error, and `#publish` carries no lock-identity check — only a comment naming the transaction as the lock.
+- [x] AC-6: The lock cases in step 7 pass — second-connection exclusion, cross-process timeout, `SIGKILL` release, `SIGKILL` mid-publish recovery, two-process serialization, four-by-five multi-process, lane sibling, all three legacy-migration cases, `close()` release, and the staging-file check — together with the rest of `file-store.test.ts`.
+- [x] AC-7: The bundled `file-store.ts`, `file-store.test.ts`, and `workflow-state.ts` are byte-identical to the canonical files.
+- [x] AC-8: `docs/oh-my-pi.md` describes background retention and the bounded shutdown wait.
+- [x] AC-9: On the final head, `Unit tests` and `Guardrails contract` both pass.
 
 ## Verification
 
@@ -167,7 +167,7 @@ Part B — storage and token attribution
 
 ## Recommended next step
 
-Phases 1 and 2 are complete: the skill text is consistent, the SQLite sidecar lock replaced the lock-file protocol, and the lock matrix and bundle sync pass. The remaining work is Phase 3 — correct the token-attribution retention sentence, push `feat/show-the-proof`, and confirm the final-head checks and bot reviews. Do not regenerate or rebuild Phase 2.
+Complete. Phases 1-3 are closed and verified on PR #79 head `149e00639fb7cd281a9cf4d3da78f9da430b34c1`: the skill text is consistent, the SQLite sidecar lock replaced the lock-file protocol, the lock matrix and bundle sync pass, the token-attribution docs sentence matches the shipped code, and all three required checks are green. The recurring Guardrails red was diagnosed as a test-harness race (`diagnosis-guardrails-flake.md`) and fixed test-only in `149e006`. The remaining CodeRabbit threads are the three `.context` record corrections (cycle 5) plus the recorded out-of-plan items (Codex bundle exclusion, `.context/2026-12-07.proof-of-doneness` records); nothing in-plan remains open.
 
 ## Revision Log
 
