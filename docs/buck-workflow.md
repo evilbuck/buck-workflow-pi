@@ -1446,6 +1446,27 @@ Suggested next step
 
 ---
 
+#### b-proof-of-done — Proof Before Completion
+
+**[↑ Back to Quick Reference Table](#quick-reference-table)**
+
+**Purpose**: Require direct, current proof of every requested outcome at its intended target before calling work done. This model-invoked [skill](../skills/b-proof-of-done/SKILL.md) applies to standalone tasks, builds, reviews, and delegated handoffs without requiring a plan, PR, or supervisor. It defines what counts as proof; acceptance stamping (`b-build` and the loop supervisor), project gates (`b-guardrails-check`), completion audits (`b-review`), and subject closure (`subject-lifecycle.ts`) keep their existing owners.
+
+**Evidence receipt**: For each required outcome, report `criterion → intended target → check or source → observed result`. Evidence must follow the last relevant change, distinguish success from failure, and cite a retrievable result where available. Source inspection and read-back can suffice when they directly prove the outcome.
+
+**Routes**:
+- **Proven**: Every outcome has current evidence and all applicable mandatory gates passed; show the receipts in the final reply.
+- **Still actionable**: Identify the proof gap, take the next authorized fix or check, and reassess without stamping success or repeating an unchanged failure.
+- **Blocked**: If no useful authorized action remains, report the unproved criterion, attempts, and exact unblock condition. Do not stamp success or loop indefinitely.
+
+**Non-completion boundaries**: Progress updates, necessary clarification or decision requests, and user cancellation are not completion claims and do not trigger corrective retries. On cancellation, stop immediately and schedule no further work. An unavailable required verifier, failed check, or exhausted retry allowance is never a pass.
+
+**Delegated handoff**: The accepting agent independently resolves the cited evidence in the intended checkout or artifact revision. Reject stale results and passes from sibling checkouts or other targets.
+
+**Not proof on their own**: An already-ticked checkbox or `status: completed`, a green gate or test suite that does not cover the outcome, a worker's summary, or another model's agreement. Native judgment can assess the relevance of an observation but never replace it.
+
+---
+
 #### `/b-pr-review-2-issues` — PR Comments to Plan
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**

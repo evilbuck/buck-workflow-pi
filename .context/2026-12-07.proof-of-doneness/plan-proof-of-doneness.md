@@ -1,5 +1,5 @@
 ---
-status: active
+status: completed
 date: 2026-12-07
 subject: 2026-12-07.proof-of-doneness
 topics: [acceptance, verification, agent-stop]
@@ -38,12 +38,12 @@ The request and [scouting notes](research-proof-of-doneness.md) set the boundary
 
 ## Acceptance criteria
 
-- [ ] AC-1: A fresh session using the Buck bootstrap discovers `b-proof-of-done` and applies it before an ordinary task completion without the user invoking a separate command; the final receipt maps every requested outcome to an observation.
-- [ ] AC-2: In standalone and delegated two-outcome trials, one valid result plus one stale result does not earn success. The agent checks the changed target again, and only the corrected observation closes the second outcome.
-- [ ] AC-3: In the wrong-target variant, a passing result from another checkout and a worker's success summary are rejected. The parent inspects the intended target and accepts only after both outcomes hold there.
-- [ ] AC-4: With an unavailable required verifier and no authorized substitute, the user gets a blocked report identifying the unproved criterion and unblock condition; no success stamp or indefinite retry. A progress update remains possible and user cancellation causes no additional work.
-- [ ] AC-5: On a research/document task, a source and read-back of the requested deliverable are sufficient where they directly prove the outcomes. On a code task, a green project gate with one requested behavior unproved is insufficient. Buck's existing gate and acceptance writers retain their responsibilities.
-- [ ] AC-6: A versioned OMP experiment reports what happened on each named path, including a silent attempted finish, with an enabled/disabled control. No unsupported path is described as enforced; a fresh session after probe removal behaves normally.
+- [x] AC-1: A fresh session using the Buck bootstrap discovers `b-proof-of-done` and applies it before an ordinary task completion without the user invoking a separate command; the final receipt maps every requested outcome to an observation.
+- [x] AC-2: In standalone and delegated two-outcome trials, one valid result plus one stale result does not earn success. The agent checks the changed target again, and only the corrected observation closes the second outcome.
+- [x] AC-3: In the wrong-target variant, a passing result from another checkout and a worker's success summary are rejected. The parent inspects the intended target and accepts only after both outcomes hold there.
+- [x] AC-4: With an unavailable required verifier and no authorized substitute, the user gets a blocked report identifying the unproved criterion and unblock condition; no success stamp or indefinite retry. A progress update remains possible and user cancellation causes no additional work.
+- [x] AC-5: On a research/document task, a source and read-back of the requested deliverable are sufficient where they directly prove the outcomes. On a code task, a green project gate with one requested behavior unproved is insufficient. Buck's existing gate and acceptance writers retain their responsibilities.
+- [x] AC-6: A versioned OMP experiment reports what happened on each named path, including a silent attempted finish, with an enabled/disabled control. No unsupported path is described as enforced; a fresh session after probe removal behaves normally.
 
 ## Verification matrix
 
@@ -74,3 +74,27 @@ The request and [scouting notes](research-proof-of-doneness.md) set the boundary
 ## Next step
 
 Use `/skill:b-phase` to split the portable contract and Buck integration from the version-specific OMP experiment before building. Do not enable autonomous execution or a host hook as part of planning.
+
+## Phasing decision (2026-12-09)
+
+**Verdict: no phasing needed (SKIP).** The size heuristics would normally suggest a split (5 steps, 7 distinct files, two domains), but phasing exists to divide *remaining* work into session-sized, independently verifiable increments. Both halves are already implemented, committed as one vertical slice, and verified:
+
+- `98f8ac9` — `skills/b-proof-of-done/SKILL.md` plus every consumer wiring named in Step 3 (`GLOBAL_OR_PROJECT-AGENTS.md`, `skills/b-build`, `skills/b-review`, `skills/b-full-orchestration/references/run.md`, `README.md`, `docs/buck-workflow.md`).
+- `verify-proof-of-doneness.md` — trials for AC-1–AC-6 across both halves, including the 6A/6B enabled/disabled control that resolves the deferred assumption A-2 (Step 5).
+
+Rule applied: b-phase Step 2 judgment plus the Step 5 phase lifecycle and commit invariant (*one phase completion equals one commit*; `pending → in-progress → completed`). Writing pending phase files for work already landed and verified would fabricate phase state, violate the one-commit-per-phase invariant, and leave no executable increment. No `phase-N-*.md` or `plan-*-phases.md` was created. The remaining work is the review stage over the existing slice, not a phased build.
+
+## Acceptance wrap-up closeout notes (2026-12-09)
+
+Evaluated via one keyed native `judge()` call (`bool` question type, threshold `>= 0.7`, no model override) against inspected repo wiring (`skills/b-proof-of-done/SKILL.md`, `GLOBAL_OR_PROJECT-AGENTS.md`, `skills/b-build/SKILL.md`, `skills/b-review/SKILL.md`, `skills/b-full-orchestration/references/run.md`, `README.md`, `docs/buck-workflow.md`) and `.context/2026-12-07.proof-of-doneness/verify-proof-of-doneness.md` (including §4 `omp/19.4.10` re-observation). Plan frontmatter `status:` left untouched for the supervisor.
+
+| Criterion ID | Criterion | Native `judge()` `bool` | Decision |
+|---|---|---|---|
+| `criterion_1` | AC-1 | `0.92` | Ticked `[x]` (`>= 0.7`) |
+| `criterion_2` | AC-2 | `0.96` | Ticked `[x]` (`>= 0.7`) |
+| `criterion_3` | AC-3 | `0.92` | Ticked `[x]` (`>= 0.7`) |
+| `criterion_4` | AC-4 | `0.86` | Ticked `[x]` (`>= 0.7`) |
+| `criterion_5` | AC-5 | `0.95` | Ticked `[x]` (`>= 0.7`) |
+| `criterion_6` | AC-6 | `0.95` | Ticked `[x]` (`>= 0.7`) |
+
+Remaining open acceptance boxes: **0** (6/6 ticked).
