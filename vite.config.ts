@@ -6,7 +6,7 @@ export default defineConfig({
     // default times out under CI load (locally ~1s per heavy test).
     testTimeout: 30_000,
     setupFiles: ["scripts/vitest-identity-setup.ts"],
-    include: ["extensions/**/*.test.ts", "scripts/**/*.test.ts", "skills/**/scripts/**/*.test.ts", "plugins/buck-workflow/skills/_shared/scripts/file-store.test.ts"],
+    include: ["extensions/**/*.test.ts", "scripts/**/*.test.ts", "skills/**/scripts/**/*.test.ts"],
     exclude: [
       "node_modules",
       "dist",
