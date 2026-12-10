@@ -107,8 +107,9 @@ interface ChildCapture {
 
 const childCaptures = new WeakMap<ChildProcess, ChildCapture>();
 
-function spawnBun(code: string): ChildProcess {
-  const child = execFile("bun", ["-e", code], { cwd: process.cwd() });
+function spawnBun(code: string, options: { preload?: string } = {}): ChildProcess {
+  const args = options.preload ? ["--preload", options.preload, "-e", code] : ["-e", code];
+  const child = execFile("bun", args, { cwd: process.cwd() });
   // Both pipes stay flowing from spawn: an unconsumed piped stream can defer the child's exit event under Bun.
   const capture: ChildCapture = { out: "", err: "", exited: false, waiters: [] };
   childCaptures.set(child, capture);
@@ -598,6 +599,64 @@ console.log("done");
       await chmod(state, 0o700);
     }
   });
+
+  it.skipIf(process.platform === "win32" || (typeof process.getuid === "function" && process.getuid() === 0))("maps Bun's SQLITE_CANTOPEN lock-open failure to the writable-root error", async () => {
+    const root = await mkdtemp(join(tmpdir(), "buck-lock-cantopen-"));
+    roots.push(root);
+    const state = join(root, "state");
+    await mkdir(state, { recursive: true });
+    await chmod(state, 0o500);
+    // bun:sqlite is only reachable when node:sqlite is absent; this child preload removes that driver without touching the store.
+    const preload = join(root, "preload.ts");
+    await writeFile(preload, `
+Bun.plugin({
+  name: "probe-block-node-sqlite",
+  setup(build) {
+    build.onLoad({ filter: /file-store\\.ts$/ }, async (args) => {
+      const marker = '"node:sqlite"';
+      const source = await Bun.file(args.path).text();
+      if (!source.includes(marker)) throw new Error("probe expected file-store to import the node:sqlite specifier literally");
+      return { contents: source.replace(marker, '"probe-blocked-node-sqlite"'), loader: "ts" };
+    });
+    build.onResolve({ filter: /^probe-blocked-node-sqlite$/ }, () => ({ path: "empty", namespace: "probe" }));
+    build.onLoad({ filter: /.*/, namespace: "probe" }, () => ({ contents: "export const DatabaseSync = undefined;", loader: "js" }));
+  },
+});
+`);
+    try {
+      const child = spawnBun(`
+import { FileStorageStore } from ${JSON.stringify(storeModule)};
+const store = new FileStorageStore({ root: ${JSON.stringify(state)}, editableRoot: ${JSON.stringify(join(root, "context"))} });
+const bytes = new TextEncoder().encode("blocked");
+let outcome;
+try {
+  await store.writeBatch([{
+    key: { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" },
+    revision: "cantopen", bytes, sha256: "00", author: "test", source: "fixture", createdAt: new Date(0).toISOString(), links: [], expectedRevision: null,
+  }]);
+  outcome = { message: "UNEXPECTED_SUCCESS" };
+} catch (error) {
+  const cause = error && typeof error === "object" && "cause" in error ? error.cause : undefined;
+  outcome = {
+    message: error instanceof Error ? error.message : String(error),
+    causeCode: cause && typeof cause === "object" && "code" in cause ? cause.code : undefined,
+  };
+} finally {
+  store.close();
+}
+console.log("PROBE " + JSON.stringify(outcome));
+`, { preload });
+      expect(await waitForExit(child)).toBe(0);
+      const line = (childCaptures.get(child)?.out ?? "").split("\n").find((entry) => entry.startsWith("PROBE "));
+      expect(line).toBeDefined();
+      expect(JSON.parse(line!.slice("PROBE ".length))).toEqual({
+        message: "file storage requires a writable state root for its lock database",
+        causeCode: "SQLITE_CANTOPEN",
+      });
+    } finally {
+      await chmod(state, 0o700);
+    }
+  }, 30_000);
 
   it("keeps the lock database across interrupted-generation recovery and never treats it as staging", async () => {
     const { store, root } = await fixture();

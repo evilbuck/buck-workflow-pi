@@ -759,7 +759,8 @@ export class FileStorageStore implements StorageStore {
       const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : undefined;
       const errcode = error && typeof error === "object" && "errcode" in error && typeof error.errcode === "number" ? error.errcode : undefined;
       // EACCES/EPERM/EROFS and SQLITE_CANTOPEN mean the root is not writable; keep every other cause visible.
-      if (code === "EACCES" || code === "EPERM" || code === "EROFS" || errcode === 14) {
+      // node:sqlite reports CANTOPEN as errcode 14; bun:sqlite reports it as the SQLITE_CANTOPEN code.
+      if (code === "EACCES" || code === "EPERM" || code === "EROFS" || code === "SQLITE_CANTOPEN" || errcode === 14) {
         throw new Error("file storage requires a writable state root for its lock database", { cause: error });
       }
       throw new Error(`file storage could not open its lock database: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
