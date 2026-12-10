@@ -91,7 +91,8 @@ If executing this phase inside an OMP execution session:
 - AC-6 → `bun --bun vitest run skills/_shared/scripts/file-store.test.ts` → 60/60.
 - AC-7 → `diff -q` exit 0 for the three storage canonical/bundled pairs.
 - Auxiliary → `scripts/codex-plugin.test.ts` 7/7; `docs/buck-workflow.md:491` still links the `b-proof-of-done` heading.
-- Final-head CI (head `b53018972abd3a79e29e0ec588f73d02bf5ed406`, run `48476022766`): `Subject lifecycle policy` pass, `Guardrails contract` pass, `Unit tests` **fail** — `serializes four spawned stores writing five batches each` exited 1 because `COMMIT` returned `SQLITE_BUSY`. Fixed in `#releaseLock` by retrying a busy commit within `lockTimeoutMs`; see `iterate-phase-3-final-head.md` and `review-phase-3-cycle2.md`. AC-9 stays open until the next head is green.
+- Final-head CI (head `b53018972abd3a79e29e0ec588f73d02bf5ed406`, run `48476022766`): `Subject lifecycle policy` pass, `Guardrails contract` pass, `Unit tests` **fail** — `serializes four spawned stores writing five batches each` exited 1 because `COMMIT` returned `SQLITE_BUSY`. Fixed in `#releaseLock` by retrying a busy commit within `lockTimeoutMs`; see `iterate-phase-3-final-head.md` and `review-phase-3-cycle2.md`.
+- Bot findings (CodeRabbit on `b530189`): deferred `close()` during an in-flight write, made release failure after publish non-fatal, and hardened the tests (spawn errors, holder reaping, staging poll, root chmod skip, wider probe windows). The legacy idle-process finding is A-6 out-of-scope and the bundle exclusion is deliberate; both are recorded in `review-phase-3-cycle3.md`. AC-9 stays open until the next head is green with no unresolved finding.
 
 ## Acceptance judgment (native Jev)
 

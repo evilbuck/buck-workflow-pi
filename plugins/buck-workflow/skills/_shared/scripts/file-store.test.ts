@@ -117,6 +117,12 @@ function spawnBun(code: string): ChildProcess {
   child.stdout?.on("data", (chunk: Buffer) => append("out", chunk));
   child.stderr?.on("data", (chunk: Buffer) => append("err", chunk));
   child.on("exit", (code, signal) => { capture.exited = true; capture.exitCode = code; capture.exitSignal = signal; wake(); });
+  child.on("error", (error) => {
+    capture.err += error instanceof Error ? error.message : String(error);
+    capture.exited = true;
+    capture.exitCode = -1;
+    wake();
+  });
   return child;
 }
 
@@ -277,7 +283,7 @@ describe("file storage adapter", () => {
 
   it("lines a sibling instance in one process up behind a held lock instead of contending for the lock database", async () => {
     const { store, root } = await fixture();
-    const batch = Array.from({ length: 20 }, (_, index) => revision(
+    const batch = Array.from({ length: 100 }, (_, index) => revision(
       { projectId: "p", subjectId: "s", kind: "plan", logicalName: `held-${index}.md`, branchId: "branch-a" }, new TextEncoder().encode(`held-${index}`), null,
     ));
     const held = store.writeBatch(batch);
@@ -349,7 +355,10 @@ describe("file storage adapter", () => {
   it("excludes a second connection while a store holds the lock database", async () => {
     const { store, root } = await fixture();
     const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
-    const pending = store.writeBatch([revision(key, new TextEncoder().encode("held"), null)]);
+    const batch = Array.from({ length: 100 }, (_, index) => revision(
+      { ...key, logicalName: `excluded-${index}.md` }, new TextEncoder().encode(`excluded-${index}`), null,
+    ));
+    const pending = store.writeBatch(batch);
     await waitForLockHolder(root);
     expect(canBeginImmediately(lockPath(root))).toBe(false);
     await pending;
@@ -374,11 +383,14 @@ await new Promise(() => {});
     const store = fileStore({ root: state, editableRoot: context, lockTimeoutMs: 200 });
     const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
     const item = revision(key, new TextEncoder().encode("after-kill"), null);
-    await expect(store.writeBatch([item])).rejects.toThrow("file storage lock timeout; another writer holds the store");
-    await expect(stat(join(state, "manifest.json"))).rejects.toMatchObject({ code: "ENOENT" });
-    expect(existsSync(join(state, ".lock"))).toBe(false);
-    holder.kill("SIGKILL");
-    await waitForExit(holder);
+    try {
+      await expect(store.writeBatch([item])).rejects.toThrow("file storage lock timeout; another writer holds the store");
+      await expect(stat(join(state, "manifest.json"))).rejects.toMatchObject({ code: "ENOENT" });
+      expect(existsSync(join(state, ".lock"))).toBe(false);
+    } finally {
+      holder.kill("SIGKILL");
+      await waitForExit(holder);
+    }
     await store.writeBatch([item]);
     expect((await store.read(key))?.revision).toBe(item.revision);
   }, 30_000);
@@ -410,7 +422,9 @@ console.log("done");
 `);
       const deadline = Date.now() + 30_000;
       while (!existsSync(staging)) {
+        if (childCaptures.get(child)?.exited) break;
         if (Date.now() > deadline) { child.kill("SIGKILL"); await waitForExit(child); throw new Error("child never wrote manifest staging"); }
+        await new Promise((resolveWait) => setTimeout(resolveWait, 1));
       }
       child.kill("SIGKILL");
       await waitForExit(child);
@@ -545,7 +559,31 @@ console.log("done");
     expect((await second.read(secondKey))?.bytes).toEqual(new TextEncoder().encode("second"));
   });
 
-  it.skipIf(process.platform === "win32")("fails closed when the state root is not writable", async () => {
+  it("defers close until an in-flight write finishes and then releases the lock", async () => {
+    const root = await mkdtemp(join(tmpdir(), "buck-lock-deferred-close-"));
+    roots.push(root);
+    const state = join(root, "state");
+    const context = join(root, "context");
+    const store = fileStore({ root: state, editableRoot: context });
+    const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "plan.md", branchId: "branch-a" };
+    const batch = Array.from({ length: 100 }, (_, index) => revision(
+      { ...key, logicalName: `deferred-${index}.md` }, new TextEncoder().encode(`deferred-${index}`), null,
+    ));
+    const pending = store.writeBatch(batch);
+    await waitForLockHolder(root);
+    store.close();
+    // The close is deferred: the in-flight writer keeps the transaction until it finishes.
+    expect(canBeginImmediately(lockPath(root))).toBe(false);
+    await pending;
+    expect(canBeginImmediately(lockPath(root))).toBe(true);
+    for (const item of batch) expect((await store.read(item.key))?.revision).toBe(item.revision);
+    const second = fileStore({ root: state, editableRoot: context, lockTimeoutMs: 0 });
+    const secondKey: ArtifactKey = { ...key, logicalName: "after-deferred-close.md" };
+    await second.writeBatch([revision(secondKey, new TextEncoder().encode("after"), null)]);
+    expect((await second.read(secondKey))?.bytes).toEqual(new TextEncoder().encode("after"));
+  });
+
+  it.skipIf(process.platform === "win32" || (typeof process.getuid === "function" && process.getuid() === 0))("fails closed when the state root is not writable", async () => {
     const root = await mkdtemp(join(tmpdir(), "buck-lock-readonly-"));
     roots.push(root);
     const state = join(root, "state");

@@ -130,6 +130,8 @@ export class FileStorageStore implements StorageStore {
   #lockDb: LockDatabase | undefined;
   #lockActive = false;
   #legacyMigrated = false;
+  #operations = 0;
+  #closeRequested = false;
   #touched: string[] = [];
 
   constructor(options: FileStoreOptions) {
@@ -141,8 +143,20 @@ export class FileStorageStore implements StorageStore {
     this.#migrationBranchId = options.migrationBranchId;
   }
 
-  /** Ends an active transaction and closes the lock connection. Idempotent: a second call is a no-op. */
+  /**
+   * Ends an active transaction and closes the lock connection. Idempotent, and deferred while an operation is
+   * in flight so a close cannot roll back a transaction mid-write or release the mutex under the writer.
+   */
   close(): void {
+    if (this.#operations > 0) {
+      this.#closeRequested = true;
+      return;
+    }
+    this.#finishClose();
+  }
+
+  #finishClose(): void {
+    this.#closeRequested = false;
     const database = this.#lockDb;
     if (!database) return;
     this.#lockDb = undefined;
@@ -151,7 +165,8 @@ export class FileStorageStore implements StorageStore {
       try { database.exec("ROLLBACK"); }
       catch { /* the connection is closing; the kernel releases the transaction regardless */ }
     }
-    database.close();
+    try { database.close(); }
+    catch { /* idempotent teardown */ }
   }
 
   async read(key: ArtifactKey, revision?: string): Promise<ArtifactRevision | null> {
@@ -694,8 +709,13 @@ export class FileStorageStore implements StorageStore {
       await predecessor;
       try {
         await this.#acquireLock();
+        this.#operations += 1;
         try { return await operation(); }
-        finally { await this.#releaseLock(); }
+        finally {
+          await this.#releaseLock();
+          this.#operations -= 1;
+          if (this.#operations === 0 && this.#closeRequested) this.#finishClose();
+        }
       } finally { release(); }
     } finally {
       if ((lane.active -= 1) === 0 && LOCK_LANES.get(this.#root) === lane) LOCK_LANES.delete(this.#root);
@@ -779,25 +799,27 @@ export class FileStorageStore implements StorageStore {
   async #releaseLock(): Promise<void> {
     if (!this.#lockActive) return;
     const database = this.#lockDb;
-    if (!database) { this.#lockActive = false; return; }
+    this.#lockActive = false;
+    if (!database) return;
     const deadline = Date.now() + this.#timeout;
-    try {
-      for (;;) {
-        try {
-          database.exec("COMMIT");
-          return;
-        } catch (error) {
-          // A contending writer can hold a read lock long enough for COMMIT to report busy; retry within the budget.
-          if (!lockBusy(error) || Date.now() >= deadline) throw error;
+    for (;;) {
+      try {
+        database.exec("COMMIT");
+        return;
+      } catch (error) {
+        // A contending writer can hold a read lock long enough for COMMIT to report busy; retry within the budget.
+        if (lockBusy(error) && Date.now() < deadline) {
           await new Promise((resolveWait) => setTimeout(resolveWait, 15));
+          continue;
         }
+        // The transaction is only the mutex; the manifest is already published, so a failed release must not fail the write.
+        try { database.exec("ROLLBACK"); }
+        catch {
+          this.#lockDb = undefined;
+          try { database.close(); } catch { /* reopen lazily on the next acquisition */ }
+        }
+        return;
       }
-    } catch (error) {
-      try { database.exec("ROLLBACK"); }
-      catch { /* preserve the commit failure */ }
-      throw error;
-    } finally {
-      this.#lockActive = false;
     }
   }
 
