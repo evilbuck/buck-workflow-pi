@@ -780,8 +780,18 @@ export class FileStorageStore implements StorageStore {
     if (!this.#lockActive) return;
     const database = this.#lockDb;
     if (!database) { this.#lockActive = false; return; }
+    const deadline = Date.now() + this.#timeout;
     try {
-      database.exec("COMMIT");
+      for (;;) {
+        try {
+          database.exec("COMMIT");
+          return;
+        } catch (error) {
+          // A contending writer can hold a read lock long enough for COMMIT to report busy; retry within the budget.
+          if (!lockBusy(error) || Date.now() >= deadline) throw error;
+          await new Promise((resolveWait) => setTimeout(resolveWait, 15));
+        }
+      }
     } catch (error) {
       try { database.exec("ROLLBACK"); }
       catch { /* preserve the commit failure */ }
