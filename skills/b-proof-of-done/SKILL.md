@@ -54,20 +54,20 @@ Rules for acceptable proof:
 Evaluate every required outcome against the evidence contract and take exactly one route:
 
 ### Proven
-Every required outcome has direct, current evidence at its intended target, and all applicable mandatory gates (such as the Deterministic Check Contract for code-touching work) have passed — or a required gate that failed was explicitly overridden by the user, recorded with the failing gate and the reason in session memory, and reported as failed and overridden.
-- An explicitly overridden gate completes the task.
+Every required outcome has direct, current evidence at its intended target, and each applicable mandatory gate has passed or, where the project's contract permits, was explicitly overridden by the user. Record every failed-and-overridden gate and its reason in session memory, and report it as failed and overridden.
+- An explicitly overridden gate satisfies that gate for completion only; every outcome still requires direct, current proof.
 - The receipt shows that gate as **failed and overridden**. Never report an overridden gate as passed.
 - Emit the compact receipt in the final reply so the reader sees what was requested, where it was checked, and what actually happened.
 
 ### Still actionable
-One or more outcomes lack direct, current proof (missing, stale, failed, or observed only in the wrong target) and an authorized action can fix or verify them — including a failed required gate with an authorized fix.
+An outcome lacks direct, current proof (missing, stale, failed, or observed only in the wrong target), or a required gate has failed, and an authorized action can fix or verify the gap.
 - Name the specific gap internally, run the next authorized fix or check, and reassess.
 - Do not finalize or stamp success.
 - Reassess rather than repeating an unchanged failure.
 
 ### Blocked
 No authorized, useful next action remains (for example: a required verifier, credential, or environment is unavailable with no authorized substitute, or a bounded retry allowance is exhausted).
-- Report the exact unproved criterion, what was attempted, and the concrete unblock condition.
+- Report the exact unproved criterion or failed gate, what was attempted, and the concrete unblock condition.
 - Never stamp success, never mark criteria done, and never loop indefinitely.
 
 ## 4. Non-Completion Boundaries

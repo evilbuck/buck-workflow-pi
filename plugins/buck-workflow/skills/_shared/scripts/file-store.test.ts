@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ArtifactKey, ArtifactRevision } from "../storage/contract.js";
 import { defineStorageConformance } from "../storage/conformance.js";
 import { ExternalFilesStorageStore, FileStorageStore, RepoFilesStorageStore } from "../storage/file-store.js";
@@ -14,6 +14,7 @@ import { ExternalFilesStorageStore, FileStorageStore, RepoFilesStorageStore } fr
 const roots: string[] = [];
 const stores: FileStorageStore[] = [];
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const store of stores.splice(0)) {
     try { store.close(); }
     catch { /* idempotent close; a fixture failure must not mask the test result */ }
@@ -84,15 +85,19 @@ function canBeginImmediately(path: string): boolean {
   }
 }
 
-/** Polls the sidecar until the writer under test holds the transaction, never with a fixed sleep. */
-async function waitForLockHolder(root: string): Promise<void> {
-  await mkdir(join(root, "state"), { recursive: true });
-  const path = lockPath(root);
-  for (let attempt = 0; attempt < 2000; attempt++) {
-    if (!canBeginImmediately(path)) return;
-    await new Promise((resolveWait) => setTimeout(resolveWait, 1));
-  }
-  throw new Error("writer did not acquire the lock database");
+/** Resolves when the writer acquires its SQLite transaction, before its asynchronous work finishes. */
+function waitForLockHolder(_root: string): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const exec = DatabaseSync.prototype.exec;
+  const spy = vi.spyOn(DatabaseSync.prototype, "exec").mockImplementation(function (this: DatabaseSync, sql: string) {
+    const result = exec.call(this, sql);
+    if (sql === "BEGIN IMMEDIATE") {
+      spy.mockRestore();
+      resolve();
+    }
+    return result;
+  });
+  return promise;
 }
 
 /** Spawned children import the store adjacent to this test, so the bundled copy tests the bundled store. */
@@ -399,41 +404,45 @@ await new Promise(() => {});
   }, 30_000);
 
   it("discards a child store's interrupted generation after SIGKILL and commits", async () => {
-    let state = "";
-    let context = "";
-    let staging = "";
-    let killedDuringStaging = false;
-    for (let attempt = 0; attempt < 3 && !killedDuringStaging; attempt++) {
-      const root = await mkdtemp(join(tmpdir(), `buck-lock-crash-${attempt}-`));
-      roots.push(root);
-      state = join(root, "state");
-      context = join(root, "context");
-      staging = join(state, "manifest.next");
-      const child = spawnBun(`
+    const root = await mkdtemp(join(tmpdir(), "buck-lock-crash-"));
+    roots.push(root);
+    const state = join(root, "state");
+    const context = join(root, "context");
+    const staging = join(state, "manifest.next");
+    const preload = join(root, "pause-staging.ts");
+    await writeFile(preload, `
+Bun.plugin({
+  name: "pause-manifest-rename",
+  setup(build) {
+    build.onLoad({ filter: /file-store\\.ts$/ }, async (args) => {
+      const marker = 'await rename(staging, join(this.#root, "manifest.json"));';
+      const source = await Bun.file(args.path).text();
+      if (!source.includes(marker)) throw new Error("expected manifest commit point");
+      const pause = 'console.log("STAGED"); process.stdin.resume(); await Promise.withResolvers().promise; ';
+      return { contents: source.replace(marker, pause + marker), loader: "ts" };
+    });
+  },
+});
+`);
+    const child = spawnBun(`
 import { createHash, randomUUID } from "node:crypto";
 import { FileStorageStore } from ${JSON.stringify(storeModule)};
 const store = new FileStorageStore({ root: ${JSON.stringify(state)}, editableRoot: ${JSON.stringify(context)} });
 const bytes = new TextEncoder().encode("child-body");
-const batch = Array.from({ length: 4000 }, (_, index) => ({
-  key: { projectId: "p", subjectId: "s", kind: "plan", logicalName: "child-" + index + ".md", branchId: "branch-a" },
+await store.writeBatch([{
+  key: { projectId: "p", subjectId: "s", kind: "plan", logicalName: "child.md", branchId: "branch-a" },
   revision: randomUUID(), bytes, sha256: createHash("sha256").update(bytes).digest("hex"),
   author: "child", source: "fixture", createdAt: new Date(0).toISOString(), links: [], expectedRevision: null,
-}));
-await store.writeBatch(batch);
-store.close();
-console.log("done");
-`);
-      const deadline = Date.now() + 30_000;
-      while (!existsSync(staging)) {
-        if (childCaptures.get(child)?.exited) break;
-        if (Date.now() > deadline) { child.kill("SIGKILL"); await waitForExit(child); throw new Error("child never wrote manifest staging"); }
-        await new Promise((resolveWait) => setTimeout(resolveWait, 1));
-      }
+}]);
+`, { preload });
+    try {
+      await waitForOutput(child, "STAGED");
+      expect(existsSync(staging)).toBe(true);
+    } finally {
       child.kill("SIGKILL");
       await waitForExit(child);
-      killedDuringStaging = existsSync(staging);
     }
-    expect(killedDuringStaging).toBe(true);
+    expect(existsSync(staging)).toBe(true);
     const store = fileStore({ root: state, editableRoot: context, lockTimeoutMs: 5_000 });
     const key: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "recovered.md", branchId: "branch-a" };
     const item = revision(key, new TextEncoder().encode("recovered"), null);
@@ -554,8 +563,11 @@ console.log("done");
     const first = fileStore({ root: state, editableRoot: context });
     const firstKey: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "first.md", branchId: "branch-a" };
     await first.writeBatch([revision(firstKey, new TextEncoder().encode("first"), null)]);
+    const close = vi.spyOn(DatabaseSync.prototype, "close");
     first.close();
     first.close();
+    expect(close).toHaveBeenCalledTimes(1);
+    close.mockRestore();
     const second = fileStore({ root: state, editableRoot: context, lockTimeoutMs: 0 });
     const secondKey: ArtifactKey = { projectId: "p", subjectId: "s", kind: "plan", logicalName: "second.md", branchId: "branch-a" };
     await second.writeBatch([revision(secondKey, new TextEncoder().encode("second"), null)]);

@@ -1455,9 +1455,9 @@ Suggested next step
 **Evidence receipt**: For each required outcome, report `criterion → intended target → check or source → observed result`. Evidence must follow the last relevant change, distinguish success from failure, and cite a retrievable result where available. Source inspection and read-back can suffice when they directly prove the outcome.
 
 **Routes**:
-- **Proven**: Every outcome has current evidence and all applicable mandatory gates passed — or a failed gate was explicitly overridden by the user, recorded with the gate and reason, and reported as failed and overridden (never as passed); show the receipts in the final reply.
-- **Still actionable**: Identify the proof gap — including a failed required gate with an authorized fix — take the next authorized fix or check, and reassess without stamping success or repeating an unchanged failure.
-- **Blocked**: If no useful authorized action remains, report the unproved criterion, attempts, and exact unblock condition. Do not stamp success or loop indefinitely.
+- **Proven**: Every outcome has current evidence and each applicable mandatory gate passed or was explicitly overridden by the user where the project's contract permits; record each failed-and-overridden gate and reason, and report it as failed and overridden (never as passed).
+- **Still actionable**: Identify an unproved outcome or a failed required gate with an authorized fix, take the next authorized fix or check, and reassess without stamping success or repeating an unchanged failure.
+- **Blocked**: If no useful authorized action remains, report the unproved criterion or failed gate, attempts, and exact unblock condition. Do not stamp success or loop indefinitely.
 
 **Non-completion boundaries**: Progress updates, necessary clarification or decision requests, and user cancellation are not completion claims and do not trigger corrective retries. On cancellation, stop immediately and schedule no further work. An unavailable required verifier, failed check, or exhausted retry allowance is never a pass.
 
