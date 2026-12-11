@@ -11,7 +11,7 @@ Handle quick follow-up fixes, polish, and review-loop edits.
 
 For a standalone invocation, read the exact `workflow-artifact:` review token if supplied. Otherwise, after resolving the subject and slice, read that slice's `review-repair-<slice-stem>.md` handoff as defined by `b-review`. An explicit token must name the current failing handoff. With a passing handoff, proceed only with an explicit inline task. Invalid or superseded evidence blocks repair.
 
-For a failing handoff, read the current iterate artifact by its recorded subject, kind, and logical name. If it is completed and `completed_from` matches the handoff's iterate revision, recommend re-review. Otherwise require that exact revision to be current and active, and verify its subject, slice, and route. If the route is not `b-iterate`, show the recorded command with the review token and stop. Use the verified findings without rediscovering artifacts or falling back to an inline task.
+For a failing handoff, read the current iterate artifact by its recorded subject, kind, and logical name. Check its subject, slice, and route against the review. If it is completed and `completed_from` equals `iterate_ref.revision`, recommend re-review and stop. Otherwise, if its status is not `active` or its returned revision ID is not `iterate_ref.revision`, report the superseded handoff and stop without editing, switching artifacts, or falling back to an inline task. If the route is not `b-iterate`, show the recorded command with the review token and stop. Use only the verified findings.
 
 Without a handoff token, follow the shared protocol at `skills/_shared/subject-resolution.md`.
 If the protocol resolves a subject, use it for all downstream artifact discovery.
