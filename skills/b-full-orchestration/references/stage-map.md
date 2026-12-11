@@ -68,8 +68,8 @@ A run is the first incomplete phase in dependency order, the whole unphased plan
 | from | to | guard | effect | cap |
 |---|---|---|---|---|
 | enter | returned | verified completion for this exact slice (see Completion) | return | |
-| enter | review | a verified unfinished, non-retired checkpoint's target branch is still at the expected parent, and either its review fingerprint is stale or its recorded hook failure was corrected and the operator requested retry | retire the unpublished checkpoint, then dispatch `b-review` |
-| enter | blocked | the unfinished, non-retired checkpoint has a recorded hook failure and the target branch is still at the expected parent | report the failure and preserve the scratch checkout |
+| enter | review | a verified unfinished, non-retired checkpoint's target branch is still at the expected parent, and either its review fingerprint is stale or its recorded commit failure was corrected and the operator requested retry | retire the unpublished checkpoint, then dispatch `b-review` |
+| enter | blocked | the unfinished, non-retired checkpoint has a recorded commit failure and the target branch is still at the expected parent | report the failure and preserve the scratch checkout |
 | enter | commit | the exact slice has an unfinished, non-retired commit checkpoint | resume the commit effect; if already promoted, reconcile only |
 | enter | review | implementation or prior review evidence exists, and no review is current | start at `b-review`; pass any interrupted repair's findings to the review worker | |
 | enter | review | a current legacy failing review predates the repair-route field | refresh with `b-review` | |
