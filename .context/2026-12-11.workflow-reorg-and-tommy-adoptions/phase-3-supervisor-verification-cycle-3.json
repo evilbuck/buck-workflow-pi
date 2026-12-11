@@ -1,0 +1,45 @@
+{
+  "slice": "phase-3-consolidate-skill-clusters.md",
+  "parent": "ebd946921636ff4c0c7f0c8362501fb7551f0e9b",
+  "cycle": 3,
+  "implementationFingerprint": "d58a96f51f339bf505f95efbdbb079b80b78fbbd3e619c2a95b7901501376b0d",
+  "files": 246,
+  "bun": "bun",
+  "fullSuite": {
+    "status": "fail",
+    "test": "storage-publication.test.ts > repo-files real Git publication > preserves logical-artifact conflicts and baseline, advances unrelated artifacts, and persists explicit resolution",
+    "error": "editable projection differs for same-plan.md",
+    "passed": 1683,
+    "skipped": 48
+  },
+  "focused": {
+    "status": "timeout (120s) under concurrent suite execution; previous child checks passed but not accepted as supervisor proof"
+  },
+  "guardrails": {
+    "status": "fail",
+    "gates": {
+      "global_ratchet": "fail",
+      "unit_test_gate": "fail",
+      "functional_test_gate": "skipped",
+      "lint_gate": "skipped",
+      "patch_gate": "advisory",
+      "complexity_gate": "fail"
+    },
+    "diagnostics": [
+      "coverage command failed (exit 1)"
+    ],
+    "violations": [
+      {
+        "file": "skills/code-review/scripts/pr-context.test.ts",
+        "function": "(anonymous)",
+        "complexity": 15
+      }
+    ]
+  },
+  "installer": {
+    "status": "pass",
+    "storageFiles": 22,
+    "links": 309
+  },
+  "confirmedRegression": "The right branch corrects the same published baseline independently; the untouched projection still contains the exact left-branch bytes. The new projection guard only accepts the right branch’s predecessor hash, not the hash of the known current projection owner. Restore the existing cross-branch behavior only when the stamp/manifest and bytes prove that projection was not edited."
+}

@@ -9,6 +9,8 @@ Durable Buck artifacts are addressed through `workflow_state` or `bun skills/_sh
 
 Interview relentlessly about every aspect of a plan or design. Track question complexity as metadata that feeds into `b-phase` for plan sizing, while keeping the project's documented domain language (`CONTEXT.md`) and architecture decisions (`docs/adr/`) honest by default.
 
+Read the plan/design and relevant code, plus domain docs in user mode unless `--no-docs` is set. Write the grill-session artifact and any explicitly scoped domain-doc updates; do not revise the implementation plan from this skill. Return recorded decisions, open questions, and the saved artifact/revision as `b-proof-of-done` evidence.
+
 ## Modes & Flags
 
 ### User Mode (Default — `/b-grill-me` or `/skill:b-grill --mode user`)
@@ -31,19 +33,13 @@ Interview relentlessly about every aspect of a plan or design. Track question co
 
 ## Core Behavior (Both Modes)
 
-Ask questions one at a time, walking down each branch of the decision tree and resolving dependencies between decisions one by one. For each question, provide your recommended answer.
-
-If a question can be answered by exploring the codebase, explore the codebase instead of asking.
+Walk the decision tree one branch at a time using the shared [material question protocol](../_shared/planning-handoffs.md#resolve-one-material-question). Resolve code-answerable questions from evidence instead of asking. Before recommending `b-phase` or another companion, use the partial's [loader capability check](../_shared/planning-handoffs.md#verify-loader-capability); if unavailable, keep the grill result and offer the shared install/repair handoff only if useful.
 
 ## Material Decision Closeout
 
 Load `skills/_shared/decision-closure.md` before grilling. Apply its "When closure applies", "Low-risk path", "Confirming a changed problem framing", and "Calibrating pressure" headings. Preserve the question, decision-domain, boundary, break-point, and deferred/blocked-question metadata below, along with domain-documentation (`CONTEXT.md` / `docs/adr/`) behavior when `--no-docs` is not set.
 
-Light Grill remains discretionary. If used, check for a material trigger; ask only when evidence and prior decisions cannot resolve the closure.
-
-When a material trigger applies, include one `## Decision Closure` section in the session body using the shared protocol's "Closure-ready record", "Assumption ledger fields", and "Material-risk fields". Include selected course, evidence, assumptions, blocking/validation, material risks, excluded scope, and one bounded next action. Omit the section entirely on the low-risk path when evidence already suffices.
-
-If evidence contradicts the stated problem, surface both framings and obtain explicit user confirmation before redirecting; record the prior framing, confirmed replacement, and confirming evidence. Calibrate questions to materiality; do not revisit decisions already closed by evidence. In auto mode, do not present model output as user confirmation; if the replacement lacks confirmation or any required closeout detail, state the gap and leave synthesis to `b-plan`.
+Light Grill remains discretionary. For a material trigger use the shared closure fields for one `## Decision Closure` section in the session body; omit it on the low-risk path. In auto mode, return any missing user confirmation or closeout evidence to `b-plan`; the model cannot confirm it.
 
 ## Turn Classification (User Mode)
 

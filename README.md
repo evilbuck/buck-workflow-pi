@@ -232,8 +232,7 @@ Type `/b-` in Pi or OMP to see the Buck workflow slash commands. Each prompt com
 | `/b-research` | `b-research` | External/web research, source collection, evidence capture |
 | `/b-capture` | `b-capture` | Note-taking mode — dump as we go via subagent; no polish until told |
 | `/b-nasa-prd` | `b-nasa-prd` | Write or audit a PRD to NASA's requirement-quality standard (SEH Appendix C) |
-| `/b-plan` | `b-plan` | Plan standalone or inside the full workflow; detect missing companions |
-| `/b-plan-update` | `b-plan-update` | Apply new context, artifacts, and scope changes to an existing plan in place |
+| `/b-plan` | `b-plan` | Create a bounded plan or revise the selected subject's plan in place |
 | `/b-phase` | `b-phase` | Break a large plan into sequential, independently-verifiable phases |
 | `/b-build` | `b-build` (standard mode) | Standard implementation — smallest safe code change |
 | `/b-build-hard` | `b-build` (hard mode) | Complex, ambiguous, or higher-risk implementation |
@@ -246,11 +245,9 @@ Type `/b-` in Pi or OMP to see the Buck workflow slash commands. Each prompt com
 | `/b-init-tracker` | `b-init-tracker` | Configure this repo's issue tracker + triage labels (idempotent) |
 | `/b-triage` | `b-triage` | Triage an inbound issue/PR — verify, grill if needed, write a behavioural agent brief |
 | `/b-pr` | `b-pr` | Create a GitHub PR from the current feature branch — base resolution, rebase, diff-generated description |
-| `/b-pr-review-2-issues` | `b-pr-review-2-issues` | PR review comments → classified, grouped plan artifact (no issues created) |
+| `/b-backlog` | `b-backlog` | Register a local item (`--local`, default) or hand off a plan to the tracker (`--issue`) |
 | `/b-review` | `b-review` | Review implementation for correctness and regressions |
-| `/code-review` | `code-review` | Portable prompt: release-PR review; with the Pi/OMP extension loaded, the same command name runs the bounded local Reviewer → optional Fixer → fresh-Reviewer loop |
-| `/code-review-universal` | `code-review-universal` | Universal PR review — one atomic severity-tagged GitHub review with inline comments |
-| `/adversarial-review` | `adversarial-review` | Prove-it-fails review of one PR — asks post vs local; post leaves inline comments on exact diff lines |
+| `/code-review` | `code-review` | Portable modes: `universal`, `adversarial`, `release`. With Pi/OMP's extension loaded use `/skill:code-review --mode=<name>`; `/code-review` remains the local review/fix loop |
 | `/b-docs` | `b-docs` | Update living docs (conventions, decisions, language) when b-review flags impact |
 | `/b-howto` | `b-howto` | Diátaxis how-to guides in `docs/howto/` — one action per file, numbered steps, last step Eat |
 | `/b-recap` | `b-recap` | Summarize the session plus branch delta (commits and staged/unstaged/untracked work) in one read-only page (<500 words) |
@@ -270,7 +267,7 @@ When the package extension is loaded (Pi/OMP), four commands use wired runtime i
 | `/b-commit` | `extensions/b-commit-improved/` | `git-commit` skill |
 | `/b-save` | `extensions/b-save/` | `b-save` skill |
 | `/b-pr` | `extensions/b-pr-improved/` | `b-pr` skill |
-| `/code-review` | `extensions/code-review-iteration/` | Portable `code-review` prompt/skill (release-PR workflow) |
+| `/code-review` | `extensions/code-review-iteration/` | Portable `code-review` prompt/skill (release by default; selectable universal and adversarial lenses) |
 
 Plain `/b-pr` checks the already-published `origin` head through the GitHub API; it never pushes. It can target a verified upstream configured with `GH_REPO` or `gh repo set-default`. Pi/OMP's `--push` opts into publication; `--push --dry-run` reads local refs only.
 
@@ -288,8 +285,7 @@ Plain `/b-pr` checks the already-published `origin` head through the GitHub API;
 | `b-research` | Investigate external sources — APIs, libraries, documentation, web resources (includes optional Crawl4AI bulk extraction) |
 | `b-capture` | Note-taking mode — user dumps, subagent writes messy notes as-we-go (or single-file checkpoint mode via `--single-file <path>`); polish deferred until told |
 | `b-nasa-prd` | NASA-standard PRD authoring and audit — shall/will/should, tolerances, traceable and verifiable requirements (bundled Appendix C source) |
-| `b-plan` | Create a bounded plan standalone or within the full workflow; detect missing companions |
-| `b-plan-update` | Update an existing plan in place — interweave additions, remove with review, revision log |
+| `b-plan` | Create or revise a bounded plan; preserve old scope pending removal approval and record revisions |
 | `b-build` | Implement well-defined work (standard or hard mode) |
 | `b-graph` | Execute a task as a graph of bounded nodes — split first, dispatch in parallel, gate on evidence, retry nodes not batches; resumable via graph.md/checks.md/progress.md (not bundled in the Codex plugin) |
 | `b-iterate` | Quick follow-up fixes, polish, review-loop edits |
@@ -301,9 +297,8 @@ Plain `/b-pr` checks the already-published `origin` head through the GitHub API;
 | `b-wizard` | Generates a bash wizard walking a human through credential/dashboard/cutover steps only they can perform; `template.sh` does the work |
 | `b-init-tracker` | Configures docs/agents/issue-tracker.md + triage-labels.md and an idempotent AGENTS.md managed block (Sections A+B of the upstream setup skill; domain docs are b-docs' job) |
 | `b-triage` | Redundancy/prior-rejection check → verify the claim → grill → durable behavioural agent brief (no file paths/line numbers) → produces the ready-for-agent state b-auto-fix consumes |
-| `b-issue-create` | Turn the active plan/spec/research into an AFK-ready GitHub issue, linked back into `.context/` (skill-only) |
 | `b-auto-fix` | Auto-fix a `ready-for-agent` GitHub issue via b-research → b-plan → b-build → b-review (skill-only) |
-| `b-backlog` | Delegate backlog-item authoring + `todo.md` registration to a subagent (skill-only) |
+| `b-backlog` | Register deferred work locally, or retain and file an authorized AFK-ready issue handoff |
 | `b-review` | Review implementation for correctness and regressions |
 | `b-proof-of-done` | Require direct, current proof of every requested outcome before calling a task done; otherwise keep iterating or report blocked (skill-only, model-invoked) |
 | `b-docs` | Update living documentation (CONTEXT.md, docs/adr/, conventions block, docs/) from implementation |
@@ -314,14 +309,11 @@ Plain `/b-pr` checks the already-published `origin` head through the GitHub API;
 | `b-blueprint` | Single-page HTML architecture blueprint from plans/phases/brainstorms (skill-only) |
 | `b-phase` | Analyze a plan and break it into sequential phases |
 | `b-full-orchestration` | Orchestrate subagents from the current Buck stage through `b-commit`; each phase is one run inside the subject |
-| `fix-pr` | Validate PR review comments against code; fix+push every valid finding on the head branch, then poll re-review until settled; `--issues-only` files issues (skill-only, no slash wrapper; OMP-first, agent-agnostic) |
+| `fix-pr` | Fix valid PR feedback on the head branch by default; `--issues-only` files issues, `--plan-only` classifies and groups comments into a plan without Git or GitHub mutation (skill-only) |
 | `b-pr` | Create a GitHub PR from the current feature branch — base resolution, auto-rebase, diff-generated description, `gh` create |
-| `b-pr-review-2-issues` | Ingest PR comments → classify → group by theme (user-approved) → plan artifact; never creates issues |
-| `code-review` | Release-candidate PR review — parallel agents over high-risk areas, per-PR handoff files |
+| `code-review` | `universal`: 23 stack guides, severity buckets, optional atomic inline review; `adversarial`: one PR, explicit local/post choice, exact changed-line anchors; `release`: attribution and per-PR reports |
 | `git-commit` | Create a Conventional Commit from staged changes (the `/b-commit` skill fallback) |
 | `b-grill` | Stress-test a plan or design through structured interviewing (`/b-grill-me` runs user mode with `CONTEXT.md`/ADRs enabled by default; pass `--no-docs` to opt out, or `--mode auto` for RPC grilling via `grill.py`) |
-| `code-review-universal` | Universal language-agnostic PR review — severity-tagged feedback, 23 language/framework reference guides (React/Vue/Angular/Rust/TS/Python/Go/etc.), cross-cutting patterns (security, performance, N+1, async), `scripts/pr-analyzer.py` for triaging large diffs, and GitHub PR reviews posted as one atomic review with inline comments (reuses `code-review` plumbing). Writes durable review reports to `.context/` |
-| `adversarial-review` | Prove-it-fails review of one GitHub PR. Asks post vs local. Post mode leaves inline comments on exact diff lines and submits one atomic review. Reuses `code-review` plumbing. Not the constructive `code-review-universal` review |
 | `b-design-palette` | Deterministic OKLCH UI palette → consumer `design-brief.jsonc` from one brand hex (script-backed) |
 | `b-create-styleguide` | Guided UX styleguide creation + idempotent maintenance (with managed `AGENTS.md`/`CLAUDE.md` block), plus `--inventory-only` component inventory + HTML research guide (`docs/ux-research.html`) + `design-brief.json` |
 | `code-smells` | Reference catalog of the 23 code smells + parallel-subagent audit producing a remediation report |

@@ -11,6 +11,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { verifyPostingCapture } from "./pr-context.js";
 
 // ---------- domain types ----------
 
@@ -26,14 +27,17 @@ type Finding = {
   body: string;
 };
 
+type ChangedFilePath = { path: string };
+type PrNumber = { number: number };
+
 // What submit-review actually reads from pr-context.json. Narrower than
 // what pr-context writes — the writer may add fields; the consumer stays stable.
 type WorktreeContext = {
-  pr: { number: number; url?: string; title?: string };
+  pr: PrNumber & { url?: string; title?: string };
   owner: string;
   repo: string;
   head_sha: string;
-  changed_files_detail: ReadonlyArray<{ path: string }>;
+  changed_files_detail: readonly ChangedFilePath[];
 };
 
 type CliArgs = { worktree: string; event: ReviewEvent; dryRun: boolean };
@@ -116,15 +120,15 @@ function isFindingArray(v: unknown): v is Finding[] {
   return Array.isArray(v) && v.every(isFinding);
 }
 
-function isChangedFilePathEntry(v: unknown): v is { path: string } {
+function isChangedFilePathEntry(v: unknown): v is ChangedFilePath {
   return isObject(v) && hasStringProp(v, "path");
 }
 
-function isChangedFilePathArray(v: unknown): v is ReadonlyArray<{ path: string }> {
+function isChangedFilePathArray(v: unknown): v is readonly ChangedFilePath[] {
   return Array.isArray(v) && v.every(isChangedFilePathEntry);
 }
 
-function isPrNumberEntry(v: unknown): v is { number: number } {
+function isPrNumberEntry(v: unknown): v is PrNumber {
   return isObject(v) && hasNumberProp(v, "number");
 }
 
@@ -245,7 +249,16 @@ const contextPath = join(args.worktree, "pr-context.json");
 const findingsPath = join(args.worktree, "findings.json");
 const summaryPath = join(args.worktree, "summary.md");
 
-const context = readJsonFile(contextPath, isWorktreeContext, "pr-context.json");
+if (!existsSync(contextPath)) die(`missing ${contextPath} — write it before invoking submit-review`);
+const contextBytes = readFileSync(contextPath);
+const context = parseJson(contextBytes.toString("utf8"), isWorktreeContext, "pr-context.json");
+if (!args.dryRun) {
+  try {
+    await verifyPostingCapture(args.worktree, contextBytes, context);
+  } catch (error) {
+    die(`cannot verify live capture: ${formatExecError(error)}`);
+  }
+}
 const findings = readJsonFile(findingsPath, isFindingArray, "findings.json");
 const summary = existsSync(summaryPath) ? readFileSync(summaryPath, "utf8") : "";
 
@@ -300,7 +313,7 @@ let responseRaw: string;
 try {
   responseRaw = execFileSync(
     "gh",
-    ["api", endpoint, "--method", "POST", "--input", bodyPath],
+    ["api", "--hostname", "github.com", endpoint, "--method", "POST", "--input", bodyPath],
     { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
   );
 } catch (e: unknown) {

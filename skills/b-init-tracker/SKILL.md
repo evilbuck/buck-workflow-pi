@@ -4,7 +4,7 @@ description: >
   Configure this repo's issue-tracker config: where issues live and the
   triage label vocabulary. Sections A (tracker) + B (labels) only — domain
   docs (CONTEXT.md, ADRs) are b-docs' job, not this skill's. Run once before
-  first use of b-issue-create, fix-pr, or b-triage; idempotent, safe to
+  first use of b-backlog --issue, fix-pr, or b-triage; idempotent, safe to
   re-run. Use when the user says "set up the issue tracker", "configure
   triage labels", or when a skill references docs/agents/issue-tracker.md
   or triage-labels.md that don't exist yet.
@@ -12,7 +12,7 @@ description: >
 
 # b-init-tracker: Issue-Tracker Config Init
 
-Scaffold the per-repo configuration that `b-issue-create`, `fix-pr`, and
+Scaffold the per-repo configuration that `b-backlog --issue`, `fix-pr`, and
 `b-triage` assume: where issues live, and the label vocabulary for the five
 canonical triage roles.
 
@@ -135,6 +135,6 @@ this skill only re-derives the summary from them.
 ### 5. Done
 
 Tell the user setup is complete (or already was) and which skills now read
-from these files (`b-issue-create`, `fix-pr`, `b-triage`). Re-running is
+from these files (`b-backlog --issue`, `fix-pr`, `b-triage`). Re-running is
 only needed to switch trackers, change label vocabulary, or refresh the
 `AGENTS.md` summary after editing the docs files by hand.

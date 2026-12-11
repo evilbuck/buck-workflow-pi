@@ -64,8 +64,8 @@ other.
 Spawn the standards pass as a parallel sub-agent (OMP: the `task` tool) seeded
 with:
 
-- the `code-review-universal` guides relevant to the diff's languages
-  (`skills/code-review-universal/`) — for a docs-only diff or one with no
+- the stack guides relevant to the diff's languages
+  (`skills/code-review/references/`, indexed in `universal.md`) — for a docs-only diff or one with no
   matching language guide, seed with the general
   `code-review-best-practices.md` and `code-quality-universal.md` guides
   instead, and
@@ -92,7 +92,7 @@ finding and verdict input.
 
 Harnesses without background sub-agent dispatch run the standards pass as a
 **second, explicitly-scoped sequential pass** after the spec-axis pass, with
-the same seeding (relevant `code-review-universal` guides + diff-scoped
+the same seeding (relevant `code-review` stack guides + diff-scoped
 `code-smells` subset) and the same no-reranking, per-axis output shape. The
 fallback changes concurrency, never the contract.
 

@@ -192,7 +192,7 @@ Links use filenames within same subject folder. Memory links use memory filename
 - New work: `b-research → b-plan → b-build → b-review → b-docs → b-save → b-commit`
 - Complex: `b-research → b-plan → b-build-hard → b-review → b-docs → b-save → b-commit`
 - Quick fix: `b-iterate → b-review → b-docs → b-save → b-commit`
-- PR review feedback: `fix-pr` (skill-only: `/skill:fix-pr <pr>`) — validate comments, fix+push every valid finding, poll for independent re-review until settled; `--issues-only` files issues instead
+- PR review feedback: `/skill:fix-pr <pr>` — fix valid findings and wait for re-review; `--issues-only` files issues instead; `--plan-only` retains a plan without Git or tracker mutations.
 - Standalone completion gate: `b-proof-of-done` (skill-only, model-invoked) — before calling any task done, map every requested outcome to direct, current evidence at the intended target; otherwise keep iterating or report blocked
 
 `/b-init-guardrails` (once per repo) creates the contract; `/b-guardrails-check` runs it. The completion gate above depends on both.
@@ -232,8 +232,9 @@ Create `CONTEXT.md` and `docs/adr/` lazily — on first use. Do not invent paral
 | Architecture discovery | research |
 | Documentation writing | writing/documentation |
 | Code refactoring | refactor |
-| Code review (authoring feedback) | review / `code-review-universal` |
-| PR review comments to action (fix loop, or `--issues-only`) | `fix-pr` (`/skill:fix-pr`) |
+| Code review (authoring feedback) | `code-review` (`universal`, `adversarial`, or `release`); `b-review` for the post-build gate |
+| PR feedback to address, file as issues, or plan | `fix-pr` (`/skill:fix-pr`, `--issues-only`, or `--plan-only`) |
+| Deferred work / approved issue handoff | `b-backlog` (`--local` by default, `--issue` for the external tracker) |
 
 Use environment-specific agents only when they actually exist.
 

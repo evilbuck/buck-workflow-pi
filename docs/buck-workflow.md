@@ -68,7 +68,6 @@ source of truth for command bodies and mirrors only the registration surface:
 | `/b-howto` | Prompt template | Slash command symlink | `prompts/b-howto.md`; `commands/b-howto.md`; `skills/b-howto/SKILL.md` |
 | `/b-recap` | Prompt template | Slash command symlink | `prompts/b-recap.md`; `commands/b-recap.md`; `skills/b-recap/SKILL.md` (read-only session + branch-delta recap) |
 | `/b-commit` | Extension command → prompt fallback | Extension command → command-file fallback | `extensions/b-commit-improved/`; `prompts/b-commit.md`; `skills/git-commit/SKILL.md` |
-| `fix-pr` (skill-only) | Skill | Skill | `skills/fix-pr/SKILL.md` — no `prompts/`/`commands/` wrapper; invoke `/skill:fix-pr` |
 | `b-proof-of-done` (skill-only) | Skill | Skill | `skills/b-proof-of-done/SKILL.md` — no `prompts/`/`commands/` wrapper; model-invoked before calling any task done |
 | `/b-diagnose` | Prompt template | Slash command symlink | `prompts/b-diagnose.md`; `commands/b-diagnose.md`; `skills/b-diagnose/SKILL.md` |
 | `codebase-design` (skill-only) | Skill | Skill | `skills/codebase-design/SKILL.md` — no `prompts/`/`commands/` wrapper; invoke `/skill:codebase-design` |
@@ -79,11 +78,10 @@ source of truth for command bodies and mirrors only the registration surface:
 | `/b-init-tracker` | Prompt template | Slash command symlink | `prompts/b-init-tracker.md`; `commands/b-init-tracker.md`; `skills/b-init-tracker/SKILL.md` |
 | `/b-triage` | Prompt template | Slash command symlink | `prompts/b-triage.md`; `commands/b-triage.md`; `skills/b-triage/SKILL.md` |
 | `/b-pr` | Extension command → prompt fallback | Extension command → command-file fallback | `extensions/b-pr-improved/`; `prompts/b-pr.md`; `skills/b-pr/SKILL.md` |
-| `/b-pr-review-2-issues` | Prompt template + Skill | Slash command | `prompts/b-pr-review-2-issues.md`; `commands/b-pr-review-2-issues.md` (symlink); `skills/b-pr-review-2-issues/SKILL.md` |
+| `/skill:fix-pr` | Skill | Skill | `skills/fix-pr/SKILL.md` — fix feedback, `--issues-only`, or `--plan-only` |
 | `/b-eval-upstream-prs` | Prompt template + Skill | Slash command symlink | `prompts/b-eval-upstream-prs.md`; `commands/b-eval-upstream-prs.md`; `skills/b-eval-upstream-prs/SKILL.md` |
-| `b-issue-create` (skill-only) | Skill | Skill | `skills/b-issue-create/SKILL.md` — no `prompts/`/`commands/` wrapper |
 | `b-auto-fix` (skill-only) | Skill | Skill | `skills/b-auto-fix/SKILL.md` — consumes `ready-for-agent` issues from `b-triage` |
-| `b-backlog` (skill-only) | Skill | Skill | `skills/b-backlog/SKILL.md` — backlog item authoring delegated to a subagent |
+| `/b-backlog` | Prompt template + Skill | Slash command symlink | `prompts/b-backlog.md` + `skills/b-backlog/SKILL.md` — local backlog or authorized external issue |
 | `b-blueprint` (skill-only) | Skill | Skill | `skills/b-blueprint/SKILL.md` — single-page HTML architecture blueprint from plans/phases |
 | `b-arch-qa` (skill-only) | Skill | Skill | `skills/b-arch-qa/SKILL.md` — live architecture Q&A into a durable discussion doc |
 | `/b-full-orchestration` | Prompt template + Skill | Slash command symlink | `prompts/b-full-orchestration.md`; `commands/b-full-orchestration.md`; `skills/b-full-orchestration/SKILL.md` — subagent supervisor from the current stage through `b-commit`; each phase is one run |
@@ -91,9 +89,7 @@ source of truth for command bodies and mirrors only the registration surface:
 | `b-grill` (skill-only) | Skill | Skill | `skills/b-grill/SKILL.md` — unified grill skill with `user`/`auto` modes |
 | `/b-fix-rebase-conflict` | Prompt template + Skill | Slash command symlink | `prompts/b-fix-rebase-conflict.md`; `commands/b-fix-rebase-conflict.md`; `skills/b-fix-rebase-conflict/SKILL.md` |
 | `/git-cleanup` | Prompt template + Skill | Slash command symlink | `prompts/git-cleanup.md`; `commands/git-cleanup.md`; `skills/git-cleanup/SKILL.md` — proven-landed clean locals are deleted; everything else is asked |
-| `/code-review` | Prompt template + Skill + extension command | Slash command symlink + extension command | Portable release-PR workflow: `prompts/code-review.md` + `skills/code-review/`; wired local iteration: `extensions/code-review-iteration/` |
-| `/code-review-universal` | Prompt template + Skill | Slash command symlink | `prompts/code-review-universal.md`; `commands/code-review-universal.md`; `skills/code-review-universal/` |
-| `/adversarial-review` | Prompt template + Skill | Slash command symlink | `prompts/adversarial-review.md`; `commands/adversarial-review.md`; `skills/adversarial-review/` |
+| `/code-review` | Prompt template + Skill + extension command | Slash command symlink + extension command | Portable `skills/code-review/` lenses: universal, adversarial, release; installed extension keeps the wired local loop |
 | `workflow_state` (native tool) | Extension tool | Extension tool | `extensions/workflow-state/`; always registered. `sql_memory` is not registered |
 
 Practical translation rules:
@@ -459,8 +455,7 @@ flowchart TD
 | [**b-init-factory**](#b-init-factory--nested-agent-software-factory) | Prompt template + Skill | `/b-init-factory` | `prompts/b-init-factory.md` + `skills/b-init-factory/SKILL.md` | Initialize a nested agent software factory: write factory-scoped AGENTS.md in a told path, project default, or asked choice — never assume `.claude/` |
 | [**b-guardrails-check**](#b-guardrails-check--guardrails-measurement) | Prompt template | `/b-guardrails-check` | `prompts/b-guardrails-check.md` + `skills/b-guardrails-check/SKILL.md` | Resolve the check contract by the resolution chain, run lint/unit/functional/coverage/complexity gates, return structured verdict. Measures only — never edits |
 | [**b-nasa-prd**](#b-nasa-prd--nasa-standard-prd-authoringaudit) | Prompt template + Skill | `/b-nasa-prd` | `prompts/b-nasa-prd.md` + `skills/b-nasa-prd/` | Write or audit a PRD to NASA's requirement-quality standard (SEH Appendix C, bundled locally) |
-| [**b-plan**](#2-planning-phase) | Prompt template | `/b-plan` | `prompts/b-plan.md` | Create bounded implementation plan |
-| [**b-plan-update**](#b-plan-update--update-existing-plan) | Prompt template + Skill | `/b-plan-update` | `prompts/b-plan-update.md` + `skills/b-plan-update/` | Apply new context, artifacts, and scope changes to an existing plan in place |
+| [**b-plan**](#2-planning-phase) | Prompt template | `/b-plan` | `prompts/b-plan.md` | Create a bounded plan or revise an existing one in place |
 | [**b-phase**](#b-phase--plan-phasing) | Skill | `/skill:b-phase` | `skills/b-phase/SKILL.md` | Break large plans into sequential phases |
 | [**b-full-orchestration**](#b-full-orchestration--subagent-supervisor) | Prompt template + Skill | `/b-full-orchestration` | `prompts/b-full-orchestration.md` + `skills/b-full-orchestration/SKILL.md` | Drive the current subject from its current stage through `b-commit`; each phase is one run |
 | [**b-build**](#3-build-phase) | Prompt template | `/b-build` | `prompts/b-build.md` | Standard implementation routed through the active Buck model profile |
@@ -476,7 +471,7 @@ flowchart TD
 | [**b-wizard**](#b-wizard--interactive-setup-wizards) | Prompt template + Skill | `/b-wizard` | `prompts/b-wizard.md` + `skills/b-wizard/` | Generates a bash wizard for human-only setup steps; `template.sh` does the work |
 | [**b-init-tracker**](#b-init-tracker--issue-tracker-config-init) | Prompt template + Skill | `/b-init-tracker` | `prompts/b-init-tracker.md` + `skills/b-init-tracker/` | Configure this repo's issue tracker + triage labels (idempotent managed AGENTS.md block) |
 | [**b-triage**](#b-triage--inbound-issue-triage) | Prompt template + Skill | `/b-triage` | `prompts/b-triage.md` + `skills/b-triage/` | Triage inbound issues/PRs into the ready-for-agent state b-auto-fix consumes |
-| [**fix-pr**](#skillfix-pr--validate-and-act-on-pr-review-comments) | Skill | `/skill:fix-pr` | `skills/fix-pr/SKILL.md` | Fix PR review findings on the real head branch; push, poll, and repeat until settled (no slash wrapper) |
+| [**fix-pr**](#skillfix-pr--validate-and-act-on-pr-review-comments) | Skill | `/skill:fix-pr` | `skills/fix-pr/SKILL.md` | Fix feedback by default; `--issues-only` files issues; `--plan-only` retains a grouped plan |
 | [**b-review**](#4-review-phase) | Prompt template | `/b-review` | `prompts/b-review.md` | Review routed through the active Buck model profile |
 | [**b-proof-of-done**](#b-proof-of-done--proof-before-completion) | Skill | `/skill:b-proof-of-done` | `skills/b-proof-of-done/SKILL.md` | Require direct, current proof of every requested outcome before calling a task done; otherwise keep iterating or report blocked (skill-only, model-invoked) |
 | [**b-docs**](#b-docs--living-documentation-sync) | Prompt template + Skill | `/b-docs` | `prompts/b-docs.md` + `skills/b-docs/SKILL.md` | Update living docs (CONTEXT.md, ADRs, conventions) when b-review flags impact |
@@ -487,16 +482,12 @@ flowchart TD
 | [**b-arch-qa**](#b-arch-qa--architecture-qa-session) | Skill | `/skill:b-arch-qa` | `skills/b-arch-qa/SKILL.md` | Live architecture/codebase Q&A that builds a durable discussion doc (skill-only) |
 | [**b-blueprint**](#b-blueprint--architecture-blueprint) | Skill | `/skill:b-blueprint` | `skills/b-blueprint/SKILL.md` | Single-page HTML architecture blueprint from plans/phases/brainstorms (skill-only) |
 | [**b-grill**](#b-grill--unified-grilling) | Skill | `/skill:b-grill` | `skills/b-grill/SKILL.md` | Unified grilling — `user` mode interviews the user, `auto` mode grills another model via RPC (skill-only) |
-| [**b-backlog**](#b-backlog--backlog-item-capture) | Skill | `/skill:b-backlog` | `skills/b-backlog/SKILL.md` | Delegate backlog-item authoring + `todo.md` registration to a subagent (skill-only) |
+| [**b-backlog**](#b-backlog--local-backlog-or-tracker-handoff) | Prompt template + Skill | `/b-backlog` | `prompts/b-backlog.md` + `skills/b-backlog/SKILL.md` | Local backlog registration or authorized external issue handoff |
 | [**b-fix-rebase-conflict**](#b-fix-rebase-conflict--semantic-conflict-resolution) | Prompt template + Skill | `/b-fix-rebase-conflict` | `prompts/b-fix-rebase-conflict.md` + `skills/b-fix-rebase-conflict/SKILL.md` | Resolve large rebase/merge conflicts via semantic merge over commit messages, diffs, `.context/` artifacts |
 | [**b-pr**](#b-pr--pull-request-creation) | Extension command + prompt fallback | `/b-pr` | `prompts/b-pr.md` + `skills/b-pr/SKILL.md` | Base resolution, rebase, diff-generated description, GitHub PR creation |
-| [**b-pr-review-2-issues**](#b-pr-review-2-issues--pr-comments-to-plan) | Prompt template + Skill | `/b-pr-review-2-issues` | `prompts/b-pr-review-2-issues.md` + `skills/b-pr-review-2-issues/SKILL.md` | Ingest PR review comments → classify, group by theme, produce a plan artifact (no issues created) |
-| [**b-issue-create**](#b-issue-create--plan-to-github-issue) | Skill | `/skill:b-issue-create` | `skills/b-issue-create/SKILL.md` | Turn the active plan/spec/research context into an AFK-ready GitHub issue (skill-only) |
 | [**b-auto-fix**](#b-auto-fix--issue-autofix-pipeline) | Skill | `/skill:b-auto-fix` | `skills/b-auto-fix/SKILL.md` | Auto-fix a `ready-for-agent` GitHub issue via b-research → b-plan → b-build → b-review (skill-only) |
 | [**b-eval-upstream-prs**](#b-eval-upstream-prs--upstream-pr-evaluation) | Prompt template + Skill | `/b-eval-upstream-prs` | `prompts/b-eval-upstream-prs.md` + `skills/b-eval-upstream-prs/SKILL.md` | Triage/evaluate a fork's upstream PRs (importance/friction/risk, isolated validation, merge order); local-only |
-| [**code-review**](#code-review--release-pr-review) | Prompt template + Skill + extension command | `/code-review` | Portable: `prompts/code-review.md` + `skills/code-review/`; local runtime: `extensions/code-review-iteration/` | Portable release-PR review; wired Pi/OMP command runs bounded local Reviewer → optional Fixer → fresh-Reviewer passes |
-| [**code-review-universal**](#code-review-universal--universal-pr-review) | Prompt template + Skill | `/code-review-universal` | `prompts/code-review-universal.md` + `skills/code-review-universal/` | Language-agnostic PR review; posts one atomic severity-tagged GitHub review with inline comments |
-| [**adversarial-review**](#adversarial-review--prove-it-fails-pr-review) | Prompt template + Skill | `/adversarial-review` | `prompts/adversarial-review.md` + `skills/adversarial-review/` | Prove-it-fails review of one PR. Asks post vs local. Post mode inlines exact diff lines and submits one atomic review |
+| [**code-review**](#code-review--review-lenses) | Prompt template + Skill + extension command | `/skill:code-review` or portable `/code-review` | `skills/code-review/` and `prompts/code-review.md` | Universal, adversarial, release; wired Pi/OMP `/code-review` runs the local loop |
 | [**skill-explainer**](#skill-explainer--skill-walkthrough-reports) | Skill | `/skill:skill-explainer` | `skills/skill-explainer/SKILL.md` | Explain a skill/command and produce a visual HTML report of its flow and effects (skill-only) |
 | [**git-cleanup**](#git-cleanup--landed-git-cleanup) | Prompt template + Skill | `/git-cleanup` | `prompts/git-cleanup.md` + `commands/git-cleanup.md` + `skills/git-cleanup/SKILL.md` | Delete proven-landed clean local branches and worktrees; everything else is asked |
 | [**Runtime extension commands**](#deterministic-extension-commands) | Extension commands | `/buck-models` `/code-review` `/b-pr` `/b-commit` `/b-save` | `extensions/{buck-models,code-review-iteration,b-pr-improved,b-commit-improved,b-save}/` | Shared Pi/OMP command wiring |
@@ -783,13 +774,13 @@ Review the dry run first: applying replaces files in the two managed skill trees
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**
 
-**Purpose**: Configure the per-repo issue-tracker config that `b-issue-create`, `fix-pr`, and `b-triage` assume — where issues live (GitHub/GitLab/local markdown/other) and the label vocabulary for the five canonical triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). Sections A + B of the upstream `setup-matt-pocock-skills` port only — domain docs (Section C) are `b-docs` + `CONTEXT.md`'s job, not this skill's.
+**Purpose**: Configure where `b-backlog --issue`, `fix-pr`, and `b-triage` look for tracker conventions and labels. The GitHub default does not require this setup. Domain docs remain `b-docs`' job.
 
 **Pi/OMP primitive**: Prompt command (`prompts/b-init-tracker.md`, `commands/b-init-tracker.md` symlink) + Skill (`skills/b-init-tracker/SKILL.md` + seed templates `issue-tracker-github.md` / `issue-tracker-gitlab.md` / `issue-tracker-local.md` / `triage-labels-seed.md`).
 
 **Idempotent**: detects `docs/agents/issue-tracker.md` / `triage-labels.md` if they already exist and never overwrites them — only refreshes the summary in an idempotent `<!-- BEGIN b-init-tracker -->` managed `AGENTS.md`/`CLAUDE.md` block, mirroring `b-init-guardrails`'s pattern as a sibling block (never nested). Re-running against an unchanged repo produces an empty diff.
 
-**Next Steps**: `/b-triage` and `/b-issue-create` now read a resolved tracker config.
+**Next Steps**: `/b-triage` and `/b-backlog --issue` can use the configured tracker conventions.
 
 #### `/b-init-factory` — Nested Agent Software Factory
 
@@ -826,11 +817,11 @@ Review the dry run first: applying replaces files in the two managed skill trees
 
 **Next Steps**: Fix failing gates, apply approved ratchet improvements, then re-run `/b-guardrails-check`.
 
-#### `/b-plan` — Create Bounded Plan
+#### `/b-plan` — Create or Revise a Bounded Plan
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**
 
-**Purpose**: Turn research or task request into bounded implementation plan with scope, risks, verification.
+**Purpose**: Turn research or task input into a bounded plan with scope, risk and verification. When the selected subject already has an eligible plan, revise it rather than creating a replacement.
 
 **Pi/OMP primitive**: Prompt command (`prompts/b-plan.md` in Pi, `commands/b-plan.md` symlink in OMP)
 
@@ -869,50 +860,17 @@ memory: []                    # Filled by b-save after execution
 **Next Steps**: `/b-build` (straightforward), `/b-build-hard` (complex), `/b-review` (critique plan first), `/b-blueprint` (shareable one-page blueprint)
 - **Also**: `/skill:b-phase` if plan exceeds ~8 steps, ~5 files, or multiple domains
 
----
-
-#### `/b-plan-update` — Update Existing Plan
-
-**[↑ Back to Quick Reference Table](#quick-reference-table)**
-
-**Purpose**: Apply new context, new prompts, and new artifacts (mockups, screenshots, research) to an existing plan in place — interweaving additions, removing features with warning and review when implicit, and appending a revision log.
-
-**Pi/OMP primitive**: Prompt command (`prompts/b-plan-update.md` in Pi, `commands/b-plan-update.md` symlink in OMP)
-
-**Behavior**:
-- **Subject resolution + plan target selection**: follow the shared subject-resolution protocol; scan the subject folder for `plan-*.md`, exclude `plan-*-phases.md` (owned by `b-phase`), prefer formal plans over `plan-draft-*.md`. One → use silently; multiple → numbered menu; zero → stop with "no plan to update".
-- **Three input channels**: explicit request/`$ARGUMENTS`; established session context; new artifacts (mockups, screenshots, briefs, research). Artifacts outside the subject folder are copied in (binaries to `assets/`, markdown to subject root) and referenced by relative path.
-- **Interweave, do not append**: additions and modifications land inside the plan's existing sections (User Goal, Goal, Scope, Out of scope, Affected files, Implementation steps, Acceptance criteria, Verification, Risks). Implementation steps get renumbered when insertions land mid-sequence. Never produce a separate "delta" section.
-- **Removal gates**:
-  - **Explicit** removals (user said "drop X") → remove immediately, log `Removed: … (explicit)`.
-  - **Implicit** removals (new info invalidates a feature) → present a numbered removal-review list with evidence; never remove silently. Confirmed → remove + log `(reviewed: confirmed)`. Rejected → keep and record the tension under assumptions/open questions. Deferred → flag inline with `⚠️ pending removal review — <reason>` + log `(reviewed: deferred)`.
-- **Structural consistency**: re-scan the plan body for references to removed features and prune their acceptance criteria, verification items, and affected-files entries in the same update.
-- **Frontmatter**: set `updated: YYYY-MM-DD`; keep original `date`; append new entries to `research:` / `iterations:` when new artifacts informed the update; back-fill `informs:` on newly referenced research files.
-- **Revision log**: append a single entry to `## Revision Log` (create if absent) with shape `### YYYY-MM-DD — <summary>` plus Added/Modified/Removed/Inputs bullets.
-- **User goal handling**: rewrite `## User Goal` if the update changes it. If the plan lacks `## User Goal`, ask once; on refusal mark it as a soft gap in the output (do not block).
-- **Spec guard**: if the plan's frontmatter sets `spec:` and the update diverges from that spec, flag the conflict in the output and recommend resolving at spec level first. Never silently diverge.
-- **Phase drift**: if `plan-*-phases.md` or `phase-N-*.md` exist, never edit them; emit a prominent warning that phases are stale and recommend re-running `/skill:b-phase` (phrased conditionally on loader discoverability).
-
-**When to Use**:
-- New design context (mockups, screenshots) arriving mid-implementation.
-- Spec or requirement changes that touch existing features.
-- Re-scoping after discovery (`/b-explore` or `/b-research` findings).
-- Pre-build revision before `/b-phase` or `/b-build`.
-- Implicit conflicts surfaced by research the plan did not anticipate.
-
-**Next Steps**: `/b-build` (default), `/b-build-hard` (if update added ambiguity/risk), `/skill:b-phase` re-run when drift was flagged. All conditional on the active loader's slash-command catalog.
+**Revising a plan**: Pass new context to `/b-plan`, optionally with the exact plan path or retained reference. It prefers formal plans over drafts and excludes phase artifacts. It integrates changes into existing sections and appends one revision-log entry. Explicit removals are logged; implicit removals require approval and stay in the plan until then. Conflicts with the linked spec block the conflicting change. Existing phases are left unchanged and flagged for `b-phase` if available.
 
 ---
 
-#### `/skill:b-backlog` — Backlog Item Capture
+#### `/b-backlog` — Local Backlog or Tracker Handoff
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**
 
-**Purpose**: When a piece of work is identified (from conversation, a plan, a review finding, or an explicit description), delegate to a subagent to author a buck-workflow backlog item — `items/<slug>.md` with required frontmatter plus the linked-checkbox entry in `.context/backlog/todo.md`.
+Use `/b-backlog --local` (also the default) to retain an item and its linked checkbox in the queue. Use `/b-backlog --issue` on an approved plan to draft an AFK-ready handoff and, after authorization, file it in the configured external tracker (GitHub by default). The external path also records the issue URL on the retained handoff and backlog entry. Neither route implements the work. The same skill is available by name.
 
-**Pi/OMP primitive**: Skill only (`skills/b-backlog/SKILL.md`) — no `prompts/`/`commands/` wrapper.
-
-**When to use**: Any time work needs durable tracking without derailing the current session. The subagent owns the file mechanics; the mainline keeps going.
+How-to: [Hand off an approved plan as a tracker issue](howto/hand-off-a-tracker-issue.md).
 
 ---
 
@@ -1339,11 +1297,10 @@ Suggested next step
 
 **Harness posture**: OMP-first tooling (`pr://`, GitHub helpers) with universal `gh` + `git` fallbacks. Procedure is agent-agnostic.
 
-**Exploration orchestration**: On OMP, `fix-pr` orchestrates parallel read-only `task` subagents to fetch and normalize feedback and validate independent finding groups. They return compact evidence records instead of raw payloads; the mainline owns worktree and Git/GitHub mutation, final verification, disposition, polling, and settlement. Harnesses without task subagents run the same contracts inline.
+**Exploration orchestration**: `fix-pr` uses one exhaustive fetcher, then can dispatch read-only validators over independent finding groups. The mainline owns worktree and remote mutation, verification, disposition and settlement.
 
 **Not the same as**:
-- `code-review` / `code-review-universal` — *author* a review (read-only on product code except posting the review)
-- `b-pr-review-2-issues` — ingest comments into a **plan** artifact only (no code mutation, no issues)
+- `code-review` — *author* a review without editing product code
 - `b-iterate` — small follow-ups from an `iterate-*.md` after `/b-review` of *your* implementation
 
 **Use when**:
@@ -1361,7 +1318,9 @@ Suggested next step
 8. Repeat fixes when a new review finds valid issues, capped at 10 loops by default
 9. Finish `settled` only after an independent post-push review confirms resolution; otherwise record `review_pending` or `max_loops_reached`
 
-**Flags**: `--max-loop=<n>` (default 10; fix mode only), `--issues-only`, `--dry-run`
+**Flags**: `--max-loop=<n>` (default 10; fix mode only), `--issues-only`, `--dry-run`, or `--plan-only`. `--plan-only` accounts for PR comments, groups actionable comments and questions for user approval, and retains plan artifacts without checkout, fix, issue creation, or remote changes. Use `/b-build` against the approved plan to implement it.
+
+How-to: [Turn PR feedback into a plan](howto/plan-from-pr-feedback.md).
 
 **Next Steps**: `review_pending` resumes from polling on the next invocation; `max_loops_reached` requires an explicit new budget. Run `/b-save` if more session bookkeeping remains.
 
@@ -1388,50 +1347,21 @@ Suggested next step
 
 ---
 
-#### `/b-pr-review-2-issues` — PR Comments to Plan
+#### `/code-review` — Review Lenses
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**
 
-**Purpose**: Ingest all comments from a GitHub PR (URL or number), classify them (actionable / question / nit / duplicate / context_skip), group by semantic theme with user approval, and produce a buck-workflow **plan artifact** (single or phased) in `.context/`.
+Use `/skill:code-review --mode=<name> [target]` in Pi/OMP when the extension is loaded. Without it, the `/code-review` prompt invokes the same portable skill.
 
-**Pi/OMP primitive**: Prompt command + skill (`prompts/b-pr-review-2-issues.md`, `commands/b-pr-review-2-issues.md` symlink, `skills/b-pr-review-2-issues/SKILL.md`).
+| Lens | What it reads and returns |
+|---|---|
+| `universal` | Local diff or one PR; 23 stack guides, severity buckets, and an optional single atomic inline review on a pinned head. |
+| `adversarial` | One PR; skeptical proof from pinned source or benign fixtures, with an explicit choice between a local four-section report and one authorized review with exact changed-line anchors. |
+| `release` (portable default) | Release PR or local range; high-risk buckets and per-originating-PR reports. No posting. |
 
-**Key rule**: **stops at the plan** — it never creates GitHub issues (despite the historical name) and is read-only on source code. For acting on comments, use `/skill:fix-pr`.
+The wired Pi/OMP `/code-review` command remains the bounded local Reviewer → optional Fixer → fresh-Reviewer loop. It does not take portable lens flags. `/b-review` is the Buck post-build gate, not one of these lenses.
 
-**Next Steps**: `/b-build` on the produced plan; `/b-issue-create` if you do want issues filed from it.
-
----
-
-#### `/code-review` — Release PR Review
-
-**[↑ Back to Quick Reference Table](#quick-reference-table)**
-
-**Portable prompt/skill purpose**: Production-readiness review of a release-candidate PR (typically `dev → main`). It fans out across the highest-risk change areas, traces findings to originating PRs and authors, and writes per-PR review files (`prompts/code-review.md`, `commands/code-review.md`, `skills/code-review/`).
-
-**Wired Pi/OMP command purpose**: When `extensions/index.ts` is loaded, `/code-review` is registered by `extensions/code-review-iteration/` instead. It reviews the current local checkout in bounded Reviewer → optional Fixer → fresh-Reviewer passes, with disposable Reviewer worktrees and immutable pass artifacts.
-
-**Contrast**: `code-review-universal` reviews one PR and posts a single atomic GitHub review. Portable `code-review` reviews a release PR as contributing PRs; the wired local command iterates on the current checkout without GitHub lifecycle actions.
-
----
-
-#### `/code-review-universal` — Universal PR Review
-
-**[↑ Back to Quick Reference Table](#quick-reference-table)**
-
-**Purpose**: Language-agnostic PR review with severity-tagged feedback. Ships reference guides for 23 languages/frameworks (React, Vue, Angular, Rust, TS, Python, Go, Ruby/Rails, and more), cross-cutting patterns (security, performance, N+1, async), and `scripts/pr-analyzer.py` for triaging large diffs. Posts the result as **one atomic GitHub review** with inline comments (reusing `code-review`'s pr-context/submit-review plumbing) and writes a durable report artifact to `.context/`.
-
-**Pi/OMP primitive**: Prompt command + skill (`prompts/code-review-universal.md`, `commands/code-review-universal.md` symlink, `skills/code-review-universal/`).
-
-
-#### `/adversarial-review` — Prove-it-fails PR Review
-
-**[↑ Back to Quick Reference Table](#quick-reference-table)**
-
-**Purpose**: Hostile skeptical review of one GitHub pull request. Prove the work fails. Asks whether to post or save locally, then writes a four-section report under `.context/`. Post mode leaves inline comments only on exact diff lines and submits one atomic `REQUEST_CHANGES` review when a critical failure is proven on a diff line. Reuses `code-review`'s pr-context/submit-review plumbing. Not a Check Run.
-
-**Pi/OMP primitive**: Prompt command + skill (`prompts/adversarial-review.md`, `commands/adversarial-review.md` symlink, `skills/adversarial-review/`).
-
-**Not the same as**: `code-review-universal` (constructive review), `code-review` (release-PR fan-out / local Reviewer-Fixer loop), `b-review` (plan gate).
+How-to: [Run a portable code review with a chosen lens](howto/run-portable-code-review.md).
 
 ---
 
@@ -1451,7 +1381,7 @@ Suggested next step
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**
 
-**Purpose**: Move an inbound issue (or, when the tracker config opts in, an external PR) through a state machine of triage roles — the only missing *inbound* stage in this repo's skill set; every other issue-facing skill (`b-issue-create`, `b-pr`, `fix-pr`, `b-pr-review-2-issues`) points outward.
+**Purpose**: Move an inbound issue (or configured external PR) through a state machine of triage roles. `b-backlog --issue` is the outbound tracker handoff, not inbound triage.
 
 **Pi/OMP primitive**: Prompt command (`prompts/b-triage.md`, `commands/b-triage.md` symlink) + Skill (`skills/b-triage/SKILL.md` + reference docs `AGENT-BRIEF.md`, `OUT-OF-SCOPE.md`).
 
@@ -1462,20 +1392,6 @@ Suggested next step
 **Output state**: `ready-for-agent` is the exact input state `b-auto-fix` consumes, using the label vocabulary in `docs/agents/triage-labels.md`.
 
 **Next Steps**: `ready-for-agent` issues feed `b-auto-fix`; `ready-for-human` and `needs-info` stay with the maintainer.
-
----
-
-#### `/skill:b-issue-create` — Plan to GitHub Issue
-
-**[↑ Back to Quick Reference Table](#quick-reference-table)**
-
-**Purpose**: Create a GitHub issue from the active buck-workflow plan/spec/research context. Produces an AFK-ready handoff issue, records subject-local and backlog artifacts, pushes the branch when needed, and links the issue back into `.context/`.
-
-**Pi/OMP primitive**: Skill only (`skills/b-issue-create/SKILL.md`) — no `prompts/`/`commands/` wrapper.
-
-**Reads config from**: `docs/agents/issue-tracker.md` + `triage-labels.md` (written by `/b-init-tracker`).
-
-**Next Steps**: `/b-triage` on the receiving repo; `b-auto-fix` once the issue is labeled `ready-for-agent`.
 
 ---
 
@@ -2153,6 +2069,7 @@ This loop fixes **in-plan defects** — work the plan specified that is broken o
 # default → fix every valid finding on the real head branch, push, then poll
 # new valid review findings → repeat; default cap 10 loops
 # explicit handoff → --issues-only
+# group feedback into a plan only → --plan-only
 ```
 
 OMP-first; works on any agent with `gh` + `git`. Skill-only — no `/fix-pr` slash wrapper.
@@ -2160,12 +2077,12 @@ OMP-first; works on any agent with `gh` + `git`. Skill-only — no `/fix-pr` sla
 ### Issue Lifecycle (outbound → inbound)
 
 ```
-/skill:b-issue-create            # plan/spec/research → AFK-ready GitHub issue
+/b-backlog --issue              # approved plan/spec → AFK-ready tracker issue
 → /b-triage <issue>              # inbound: redundancy check → verify → grill → agent brief
 → /skill:b-auto-fix <issue>      # ready-for-agent: b-research → b-plan → b-build → b-review
 ```
 
-`/b-triage` and `/skill:b-auto-fix` read the tracker config written by `/b-init-tracker`. To turn PR review comments into a plan instead of fixes, use `/b-pr-review-2-issues`.
+`/b-triage` and `/skill:b-auto-fix` read the tracker config written by `/b-init-tracker`. To park work without filing in the tracker, use `/b-backlog --local`.
 
 ### Large Rebase / Merge Conflicts
 
@@ -2202,8 +2119,7 @@ Type `/b-` in Pi or OMP to see Buck workflow commands. Primary workflow catalog,
 - `/b-capture` — live note-taking mode; polish deferred until explicitly requested
 - `/b-arch-qa` *(skill-only)* — architecture Q&A with durable discussion doc
 - `/b-nasa-prd` — NASA-standard PRD authoring/audit
-- `/b-plan` — bounded implementation plan
-- `/b-plan-update` — revise an existing plan in place
+- `/b-plan` — create or revise a bounded implementation plan
 - `/b-phase` — break a large plan into phases
 - `/b-blueprint` *(skill-only)* — single-page HTML architecture blueprint
 - `/b-grill-me`, `/skill:b-grill` — plan stress-testing (`skills/b-grill/SKILL.md`; domain docs on by default, `--no-docs` to opt out)
@@ -2220,15 +2136,12 @@ Type `/b-` in Pi or OMP to see Buck workflow commands. Primary workflow catalog,
 **Review, Issues & PRs**
 - `/b-review` — implementation review
 - `/b-triage` — inbound issue triage → `ready-for-agent`
-- `/skill:b-issue-create` *(skill-only)* — plan/spec → GitHub issue
+- `/b-backlog` — local backlog (`--local`) or approved tracker handoff (`--issue`)
 - `/skill:b-auto-fix` *(skill-only)* — auto-fix a `ready-for-agent` issue
 - `/b-pr` — create a GitHub PR from the current branch
-- `/b-pr-review-2-issues` — PR comments → grouped plan artifact
-- `/skill:fix-pr` *(skill-only)* — fix PR review findings in a head-branch worktree; push, poll, and repeat until settled
+- `/skill:fix-pr` *(skill-only)* — fix PR review findings, file issues with `--issues-only`, or retain a grouped plan with `--plan-only`
 - `/b-eval-upstream-prs` — triage a fork's upstream PRs (local-only)
-- `/code-review` — portable release-PR review, or bounded local review/fix iteration when the extension is loaded
-- `/code-review-universal` — universal atomic PR review
-- `/adversarial-review` — prove-it-fails review of one PR; post or local
+- `/skill:code-review --mode=<name>` — universal, adversarial, or release review
 
 **Save & Commit**
 - `/b-recap` — read-only session + branch-delta recap
@@ -2236,7 +2149,6 @@ Type `/b-` in Pi or OMP to see Buck workflow commands. Primary workflow catalog,
 - `/b-docs` / `/b-howto` — conditional living-doc and how-to updates
 - `/b-save` — session recordkeeping (run before `/b-commit`)
 - `/b-commit` — Conventional Commit, backed by the `git-commit` skill
-- `/skill:b-backlog` *(skill-only)* — delegate backlog-item capture
 - `/skill:b-memory-import` *(skill-only)* — Hindsight backfill (single project via `import-context-memory.ts` or multi-project workspace via `import-projects.ts` / `--root`)
 
 **Runtime extension commands** (wired via `extensions/index.ts`; Pi/OMP only)

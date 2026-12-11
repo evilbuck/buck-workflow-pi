@@ -97,6 +97,8 @@ after the exit — abort exits with no follow-up turn are skipped. Dedupes via a
 
 `/code-review` (`extensions/code-review-iteration/`) runs an isolated Reviewer → Fixer → fresh-Reviewer loop without filling the user's main agent context. Each Reviewer pass uses a disposable detached worktree and a policy-gated `review_exec` trust boundary for reproduction evidence (no `edit`, `write`, or general `bash`); the Fixer verifies then edits the mutable checkout. `extensions/index.ts` calls `wire()` from `extensions/code-review-iteration/index.ts`.
 
+For portable authoring of PR feedback, use `/skill:code-review --mode=<universal|adversarial|release>` rather than the wired local command. For feedback others already left, `/skill:fix-pr <pr> --plan-only` retains a grouped plan without changing a branch or tracker.
+
 File layout: `loop.ts`, `policy.ts`, `catalog.ts`, `prompts.ts`, `report.ts`, `run-state.ts`, `git-ops.ts`, `findings.ts`, `rubric.ts`, `frontmatter.ts`, `__tests__/`, plus editable markdown (`prompts/`, `personas/`, `models/`, `review-exec-policy.md`).
 
 Run state, immutable pass evidence, and terminal reports persist on the configured workflow adapter in checkout/run-private scope. `<git-common-dir>/code-review-iteration/<branch-key>/<run-id>/` contains optional exports, not resume authority; missing exports do not lose retained state. Creation and terminal reports are awaited, and a report-retention failure cannot mark the run clean. Historical rationale: `.context/2026-09-12.code-review-iteration-extension/brainstorm-code-review-iteration-extension.md` and `docs/adr/0001-local-only-isolated-code-review-loop.md`; the configured adapter supersedes that ADR's local-file persistence location.

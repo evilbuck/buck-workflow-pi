@@ -167,7 +167,7 @@ function summaryOf(result: ReturnType<typeof spawnSync>) {
     inventoryPath: string;
     number: number;
     counts: Record<string, number>;
-    candidates: Array<{ id: string; source: string; claim: string; seen: boolean }>;
+    candidates: Array<{ id: string; source: string; seen: boolean }>;
   };
 }
 
@@ -267,6 +267,23 @@ describe("fetch-feedback.ts", () => {
     const log = readFileSync(logPath, "utf8");
     expect(log).toContain("after=c1");
     expect(log).toContain("after=t1");
+  });
+
+  it("preserves distinct original bodies privately even when their collapsed claims match", () => {
+    const multiline = "private-marker\r\n\tDo not copy this.";
+    const singleLine = "private-marker Do not copy this.";
+    const comments = [multiline, singleLine, multiline, multiline].map((body, i) => ({
+      id: 50 + i, html_url: `https://example.test/c/${50 + i}`, user: { login: i === 3 ? "bob" : "alice" }, body,
+    }));
+    const { result, logPath } = run({ ...emptyLists(), view: view(), issueComments: [comments] });
+    const summary = summaryOf(result);
+    const inventory = JSON.parse(readFileSync(summary.inventoryPath, "utf8"));
+    expect(inventory.items.map((item: { rawBody: string }) => item.rawBody)).toEqual([multiline, singleLine, multiline, multiline]);
+    expect(inventory.items.map((item: { claim: string }) => item.claim)).toEqual([singleLine, singleLine, singleLine, singleLine]);
+    expect(inventory.items.map((item: { exactBodyDuplicateOf?: object }) => item.exactBodyDuplicateOf))
+      .toEqual([undefined, undefined, { source: "conversation", id: "50" }, undefined]);
+    expect(statSync(summary.inventoryPath).mode & 0o777).toBe(0o600);
+    expect(`${result.stdout}${result.stderr}${readFileSync(logPath, "utf8")}`).not.toContain("private-marker");
   });
 
   it("marks a path-and-line joined resolved thread and omits it from candidates", () => {

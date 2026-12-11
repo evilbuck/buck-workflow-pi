@@ -69,7 +69,8 @@ describe("fix_pr_feedback", () => {
           number: 42,
           headRefOid: "0123456789abcdef0123456789abcdef01234567",
           counts: { needs_judgment: 2 },
-          candidates: [{ id: "thread:1", source: "thread", pathLine: "src/x.ts:7", mechanical: "needs_judgment", seen: false, claim: "safe summary" }],
+          candidates: [{ id: "thread:1", source: "thread", pathLine: "src/x.ts:7", mechanical: "needs_judgment", seen: false,
+            claim: "safe summary", rawBody: "DO NOT LEAK\r\ncomment body" }],
           rawReviews: "DO NOT LEAK",
         })));
         child.emit("close", 0, null);

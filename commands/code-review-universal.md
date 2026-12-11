@@ -1,1 +1,0 @@
-../prompts/code-review-universal.md

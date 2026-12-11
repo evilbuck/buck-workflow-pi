@@ -1,3 +1,7 @@
+- 2026-12-11 — [Workflow reorganization Phase 3: consolidate overlapping skill clusters](workflow-reorg-phase-3-2026-12-11.md) — `completed`
+
+  - 2026-12-11 | `workflow-reorg-phase-3-2026-12-11.md` | domains: [tooling, testing, storage] | topics: [workflow-reorg, pr-review, pr-feedback, plan-revision, backlog, multi-harness] | status: completed
+
 - 2026-12-11 — [Workflow reorganization Phase 2: unify checkpoint commands](workflow-reorg-phase-2-2026-12-11.md) — `completed`
 
   - 2026-12-11 | `workflow-reorg-phase-2-2026-12-11.md` | domains: [tooling, testing] | topics: [workflow-reorg, checkpoint-commands, pr-publication, multi-harness] | status: completed

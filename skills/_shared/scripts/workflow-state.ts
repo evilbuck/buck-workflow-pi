@@ -562,19 +562,29 @@ async function writeOne(store: StorageStore, context: TrustedWorkflowContext, re
     links: (request.links ?? []).map((link) => bindRef(context, link)),
     ...(request.expectedRevision !== undefined ? { expectedRevision: request.expectedRevision } : {}),
   };
-  const [written] = await store.writeBatch([revision]);
+  const [written] = store instanceof RepoFilesStorageStore
+    ? await store.writeBatch([revision], true)
+    : await store.writeBatch([revision]);
   return view(written ?? revision);
 }
 async function correctOne(store: StorageStore, context: TrustedWorkflowContext, request: Extract<WorkflowRequest, { operation: "correct" }>): Promise<Record<string, unknown> | null> {
   const ref = refFrom(request);
   const key = bindRef(context, ref);
-  const replacement = request.body === undefined || request.body === null ? null : await replacementRevision(key, request.body, request.predecessorRevision);
-  const corrected = await store.correct({ key, predecessorRevision: request.predecessorRevision, replacement, idempotencyKey: request.idempotencyKey, publishedRevisionIds: context.publishedRevisionIds });
+  const replacement = request.body === undefined || request.body === null
+    ? null
+    : replacementRevision(key, request.body, request.predecessorRevision, await planCorrectionLinks(store, context, ref, request.predecessorRevision));
+  const correction = { key, predecessorRevision: request.predecessorRevision, replacement, idempotencyKey: request.idempotencyKey, publishedRevisionIds: context.publishedRevisionIds };
+  const corrected = store instanceof RepoFilesStorageStore ? await store.correct(correction, true) : await store.correct(correction);
   return corrected ? view(corrected) : null;
 }
-async function replacementRevision(key: ArtifactKey, body: string, predecessor: string): Promise<ArtifactRevision> {
+async function planCorrectionLinks(store: StorageStore, context: TrustedWorkflowContext, ref: ArtifactRef, predecessor: string): Promise<readonly ArtifactKey[]> {
+  if (ref.kind !== "plan") return [];
+  const candidates = await store.list(queryFor(context, { subjectId: ref.subjectId, kind: ref.kind, prefix: ref.logicalName }));
+  return candidates.find(item => item.key.logicalName === ref.logicalName && item.revision === predecessor)?.links ?? [];
+}
+function replacementRevision(key: ArtifactKey, body: string, predecessor: string, links: readonly ArtifactKey[]): ArtifactRevision {
   const bytes = new TextEncoder().encode(body);
-  return { key, revision: randomUUID(), bytes, sha256: revisionHash(bytes), author: "workflow-state", source: "correction", createdAt: new Date().toISOString(), links: [], expectedRevision: predecessor };
+  return { key, revision: randomUUID(), bytes, sha256: revisionHash(bytes), author: "workflow-state", source: "correction", createdAt: new Date().toISOString(), links: [...links], expectedRevision: predecessor };
 }
 async function writeReceipt(store: StorageStore, options: WorkflowExecuteOptions, request: Extract<WorkflowRequest, { operation: "write-receipt" }>): Promise<RunReceipt> {
   const context = options.context;

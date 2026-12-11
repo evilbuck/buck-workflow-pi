@@ -6,7 +6,7 @@ lifecycle_last_transition: activate
 date: 2026-12-11
 subject: 2026-12-11.workflow-reorg-and-tommy-adoptions
 topics: [workflow-reorg, skill-pruning, extras, bun-coverage, checkpoint-commands, pr-publication, multi-harness]
-memory: [workflow-reorg-phase-1-2026-12-11.md, workflow-reorg-phase-2-2026-12-11.md]
+memory: [workflow-reorg-phase-1-2026-12-11.md, workflow-reorg-phase-2-2026-12-11.md, workflow-reorg-phase-3-2026-12-11.md]
 ---
 # Workflow reorganization and Tommy adoptions
 

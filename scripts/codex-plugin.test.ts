@@ -21,6 +21,7 @@ const pluginRoot = join(repoRoot, "plugins", "buck-workflow");
 const curatedBundle = {
   canonicalCopies: [
     "_shared",
+    "b-backlog",
     "b-brainstorm",
     "b-build",
     "b-docs",
@@ -34,13 +35,11 @@ const curatedBundle = {
     "b-phase",
     "b-plan",
     "b-pr",
-    "b-pr-review-2-issues",
     "b-proof-of-done",
     "b-research",
     "b-review",
     "b-save",
-    "adversarial-review",
-    "code-review-universal",
+    "code-review",
     "codebase-design",
     "fix-pr",
     "git-commit",
@@ -124,6 +123,39 @@ describe("Buck Workflow Codex plugin", () => {
     }
 
     expect(existsSync(join(pluginRoot, "extensions"))).toBe(false);
+  });
+
+  it("builds one pinned inline-review payload from the bundled CLI without contacting GitHub", () => {
+    const root = mkdtempSync(join(tmpdir(), "bundled-review-"));
+    const head = "a".repeat(40);
+    try {
+      writeFileSync(join(root, "pr-context.json"), JSON.stringify({
+        owner: "fixture", repo: "widgets", pr: { number: 7 }, head_sha: head,
+        changed_files_detail: [{ path: "src/cart.ts" }],
+      }));
+      writeFileSync(join(root, "findings.json"), JSON.stringify([
+        { path: "src/cart.ts", line: 4, severity: "critical", body: "Empty cart returns the previous total." },
+        { path: "src/cart.ts", line: 2, side: "LEFT", severity: "warning", body: "The rounding rule was removed." },
+      ]));
+      writeFileSync(join(root, "summary.md"), "Cart totals must reset.\n");
+      const submit = join(pluginRoot, "skills", "code-review", "scripts", "submit-review.ts");
+      const run = spawnSync(process.execPath, [submit, "--worktree", root, "--event", "REQUEST_CHANGES", "--dry-run"], {
+        cwd: root, env: { PATH: root }, encoding: "utf8",
+      });
+      expect(run.status, run.stderr).toBe(0);
+      expect(JSON.parse(run.stdout)).toMatchObject({ endpoint: "repos/fixture/widgets/pulls/7/reviews" });
+      expect(JSON.parse(readFileSync(join(root, ".review-body.json"), "utf8"))).toEqual({
+        commit_id: head,
+        body: "Cart totals must reset.\n",
+        event: "REQUEST_CHANGES",
+        comments: [
+          { path: "src/cart.ts", line: 4, side: "RIGHT", body: "Empty cart returns the previous total." },
+          { path: "src/cart.ts", line: 2, side: "LEFT", body: "The rounding rule was removed." },
+        ],
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("retains exact artifact bytes across bundled CLI processes and refuses a stale revision", () => {

@@ -1,0 +1,50 @@
+{
+  "slice": "phase-3-consolidate-skill-clusters.md",
+  "parent": "ebd946921636ff4c0c7f0c8362501fb7551f0e9b",
+  "cycle": 4,
+  "implementationFingerprint": "a1b0ba5893dfdb83a1924ffe6c48e5d971ff3f9711d782f597cf3270b88c3249",
+  "files": 246,
+  "bun": "1.4.5",
+  "focused": [
+    "Test Files  9 passed (9)",
+    "Tests  216 passed (216)"
+  ],
+  "fullSuite": [
+    "Test Files  116 passed | 1 skipped (117)",
+    "Tests  1704 passed | 48 skipped (1752)",
+    "Test Files  1 passed (1)",
+    "Tests  62 passed (62)",
+    "102 pass",
+    "0 fail",
+    "SQLite transaction smoke passed (v26.3.0)"
+  ],
+  "guardrails": {
+    "status": "pass",
+    "gates": {
+      "global_ratchet": "pass",
+      "unit_test_gate": "pass",
+      "functional_test_gate": "skipped",
+      "lint_gate": "skipped",
+      "patch_gate": "advisory",
+      "complexity_gate": "pass"
+    },
+    "coverage": {
+      "current": 85.3,
+      "baseline": 84,
+      "target": 90,
+      "patch": null,
+      "patch_threshold": 90,
+      "patch_gate": "advisory"
+    },
+    "newComplexity": []
+  },
+  "guides": 34,
+  "stacks": 23,
+  "codexTouchedMirrorPairs": 63,
+  "retiredReferences": 0,
+  "installer": {
+    "storageFiles": 22,
+    "links": 309,
+    "sandbox": "network-less read-only host, temporary home only"
+  }
+}

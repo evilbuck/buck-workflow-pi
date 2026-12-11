@@ -1,0 +1,53 @@
+{
+  "slice": "phase-3-consolidate-skill-clusters.md",
+  "parent": "ebd946921636ff4c0c7f0c8362501fb7551f0e9b",
+  "cycle": 2,
+  "implementationFingerprint": "fbc0049b81deefd0f167c623af615e53e61372c2651185c21275a81046a6d64c",
+  "files": 245,
+  "bun": "1.4.5",
+  "focused": [
+    "Test Files  8 passed (8)",
+    "Tests  128 passed (128)"
+  ],
+  "fullSuite": [
+    "Test Files  116 passed | 1 skipped (117)",
+    "Tests  1678 passed | 48 skipped (1726)",
+    "Test Files  1 passed (1)",
+    "Tests  62 passed (62)",
+    "102 pass",
+    "0 fail",
+    "SQLite transaction smoke passed (v26.3.0)"
+  ],
+  "guardrails": {
+    "status": "pass",
+    "gates": {
+      "global_ratchet": "pass",
+      "unit_test_gate": "pass",
+      "functional_test_gate": "skipped",
+      "lint_gate": "skipped",
+      "patch_gate": "advisory",
+      "complexity_gate": "pass"
+    },
+    "coverage": {
+      "current": 85.3,
+      "baseline": 84,
+      "target": 90,
+      "patch": null,
+      "patch_threshold": 90,
+      "patch_gate": "advisory"
+    }
+  },
+  "hasRetiredReferences": false,
+  "guideHashes": {
+    "eachTree": 34,
+    "unchanged": true
+  },
+  "protectedInvariantPaths": 6,
+  "activeChangedMirrorPairs": 62,
+  "installer": {
+    "evidence": "OK — every managed surface resolves to this checkout.",
+    "links": "Done. 309 linked, 0 relinked, 1 unchanged.",
+    "storageFiles": "OK — 22 storage files are in this checkout.",
+    "sandbox": "read-only host, network unshared, only temporary HOME writable"
+  }
+}

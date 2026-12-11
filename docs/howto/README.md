@@ -13,6 +13,12 @@ steps, then **Eat** — the check that it worked.
 6. [Turn automatic memory capture off](toggle-turn-memory.md)
 7. [Create a pull request with /b-pr](create-pull-request.md)
 
+## Review and handoff
+
+1. [Run a portable code review with a chosen lens](run-portable-code-review.md)
+2. [Turn PR feedback into a plan](plan-from-pr-feedback.md)
+3. [Hand off an approved plan as a tracker issue](hand-off-a-tracker-issue.md)
+
 ## Durable workflow state
 
 1. [Read a workflow artifact by token](read-workflow-artifact-by-token.md)

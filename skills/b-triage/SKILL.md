@@ -14,7 +14,7 @@ description: >
 Move an issue (or, when configured, an external PR) on this repo's issue
 tracker through a small state machine of triage roles. The only missing
 **inbound** stage in this repo's skill set — every other issue-facing skill
-(`b-issue-create`, `b-pr`, `fix-pr`, `b-pr-review-2-issues`) points outward.
+(`b-backlog --issue`, `b-pr`, `fix-pr`) points outward.
 
 > Origin: ported from `mattpocock/skills` (`skills/engineering/triage/`, MIT). See `THIRD-PARTY-NOTICES.md` at the repo root.
 

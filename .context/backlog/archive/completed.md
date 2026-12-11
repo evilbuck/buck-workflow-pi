@@ -128,3 +128,5 @@
 - [x] Phase 1: Prune Dead Weight & Move Extras (2026-12-11) — [archive](2026-12/phase-1-prune-and-move-extras.md); [Phase 1](../../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-1-prune-and-move-extras.md). Cycle 3 review passed; all four acceptance criteria verified.
 
 - [x] Phase 2: Unify -improved Commands & Orchestrators (2026-12-11) — `2026-12-11.workflow-reorg-and-tommy-adoptions/index.md`. Canonical checkpoint commands and portable fallbacks verified; see the Phase 2 review and acceptance evidence.
+
+- [x] Phase 3: Consolidate Overlapping Skill Clusters (2026-12-11) — [archive](2026-12/phase-3-consolidate-skill-clusters.md); [Phase 3](../../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-3-consolidate-skill-clusters.md). Final review passed; all five acceptance criteria verified.

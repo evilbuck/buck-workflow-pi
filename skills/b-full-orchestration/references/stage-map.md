@@ -12,6 +12,8 @@ Every dispatch target names a command, not a skill directory. Resolve before dis
 |---|---|---|
 | `b-build-hard` | `skills/b-build/SKILL.md` | difficulty **hard** |
 | `b-commit` | `skills/git-commit/SKILL.md` | only the verified slice's prepared selection and expected parent |
+| `b-plan` | `skills/b-plan/SKILL.md` | exact existing plan and covering input on revision; task and inputs on creation |
+| `b-backlog --local` | `skills/b-backlog/SKILL.md` | the `--local` argument and out-of-plan findings |
 | any other `b-<stage>` | `skills/b-<stage>/SKILL.md` | stage arguments |
 
 ### Stage brief
@@ -41,7 +43,7 @@ Do only this stage. Stop when its artifact exists. Return artifact paths, verdic
 | detect | explore | formed non-fix task, a named codebase fact is missing, no covering explore or research artifact | dispatch `b-explore` |
 | detect | research | formed non-fix task, a named external fact is missing, no covering artifact | dispatch `b-research` |
 | detect | plan | formed non-fix task, no named missing fact, no `plan-*.md` | dispatch `b-plan` |
-| detect | plan-update | a plan has open questions and a covering artifact now answers them | dispatch `b-plan-update` |
+| detect | plan | a plan has open questions and a covering artifact now answers them | dispatch `b-plan` with the exact existing plan as the slice and the covering artifact as input; revise, do not create a new plan |
 | detect | explore | plan open questions need the codebase, ideation returns under 2 | dispatch `b-explore` |
 | detect | research | plan open questions need external facts, ideation returns under 2 | dispatch `b-research` |
 | detect | blocked | plan open questions remain and ideation returns is 2 or more | stop, name the questions |
@@ -49,7 +51,7 @@ Do only this stage. Stop when its artifact exists. Return artifact paths, verdic
 | detect | grill | the user asked to stress-test, no grill record | dispatch `b-grill --mode auto` |
 | detect | present | the user asked to share, no presentation | dispatch `b-blueprint` |
 | detect | run | an incomplete run remains: a quick fix, an unfinished unphased plan, or a ready phased plan with unfinished phases | dispatch one run worker |
-| detect | backlog | every run committed, out-of-plan findings remain | dispatch `b-backlog` |
+| detect | backlog | every run committed, out-of-plan findings remain | dispatch `b-backlog --local` |
 | detect | done | every run committed, no out-of-plan findings | stop |
 | any stage | detect | stage artifact verified | re-detect |
 | run | detect | run returned a commit that is the current tip | re-detect |
@@ -120,7 +122,7 @@ On a pass edge, record out-of-plan findings. They are not a backward edge and do
 - **Phase required.** The plan recommends phasing, or `skills/b-phase/SKILL.md` would phase it. That skill owns the split.
 - **Docs-only.** Use the project's docs-only predicate. Do not invent one. Docs-only skips the guardrails gate.
 - **Off this path unless the user asked.** `b-blueprint`, user-mode grill, `b-capture`. Grill on this path is `--mode auto`. Do not interview.
-- **Ideation returns.** Only plan → explore/research → plan(-update) counts. The cap is 2.
+- **Ideation returns.** Only plan → explore/research → `b-plan` revision counts. The cap is 2.
 - **Major / newly complex / non-major.** Read both predicates off evidence the review artifact already has — never invent them. **Major** means the iterate artifact's recommended workflow says `/b-build` or `/b-build-hard` (larger rework, either slash spelling). **Newly complex** means that recommendation is `/b-build-hard`, or the review says the remaining work is complex, ambiguous, or risky. **Non-major** is any other in-plan issue (any other recommendation, or none). The `review →` rows and the `enter → buildHard` / `build` / `iterate` rows use this same pair, so a review that dispatches `buildHard` restarts at `b-build-hard`, not at unconditional `b-iterate`.
 
 ## Worked examples

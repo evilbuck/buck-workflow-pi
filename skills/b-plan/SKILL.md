@@ -1,6 +1,6 @@
 ---
 name: b-plan
-description: Turn user-provided context, session context, and optional artifacts into a bounded implementation plan with scope, risks, and verification. Use when the user wants a formal, structured plan.
+description: Create a bounded implementation plan, or revise the existing plan in place when the selected subject already has one. Use for formal planning and for applying new requirements, scope, artifacts, or research to a plan.
 ---
 
 # b-plan: Planning Agent
@@ -16,72 +16,18 @@ Turn the user's request into a bounded implementation plan using:
 
 ## Active Capability Probe (Run First)
 
-This is the first executable step. Run it **before** Subject Resolution and
-before reading `_shared`, sibling skills, repository documentation, OMP
-examples, package manifests, or installer files.
-
-Probe the active harness's loader-native skill catalog or exact-name resolver
-for these canonical sentinels:
-
-- `b-build`
-- `b-review`
-- `b-save`
-
-An injected "available skills" catalog, a loader API that resolves an exact
-skill name for the current session, or a harness command that reports
-session-resolved skills is authoritative. A source checkout, readable
-`SKILL.md`, package manifest, harness executable, `.context/` directory,
-bootstrap `AGENTS.md`/`CLAUDE.md`, or install record is **not** evidence that a
-skill is loaded. Do not shell-scan known global skill directories and do not
-read sentinel files merely to prove they exist.
-
-**Hard evidence gate:** when the session context already injects an available
-skills catalog, use it directly without tool calls. Record a `probe_source`
-such as `system available-skills catalog` or the exact loader-native resolver.
-If the only possible check would use filesystem listing, globbing, file reads,
-package metadata, environment variables, or install directories, set
-`probe_source: unavailable` and classify `unknown`; do not run those checks.
-
-
-Classify the result deterministically:
-
-| State | Evidence | Mode |
-|---|---|---|
-| `full` | All 3 sentinels resolve in an authoritative active-session probe | Full Buck Workflow |
-| `partial` | 1–2 sentinels resolve in an authoritative probe | Standalone mini workflow; name the missing sentinels and offer repair guidance |
-| `standalone` | 0 sentinels resolve in an authoritative probe | Standalone mini workflow; offer installation guidance |
-| `unknown` | The runtime exposes no reliable inventory or resolver | Standalone mini workflow; make installation guidance conditional and never claim absence |
-
-State the result and its evidence once near the start. The current skill proves
-only that B-Plan is available. If the probe is `unknown`, do not turn a
-successful filesystem read into `full`, `partial`, or `standalone`.
-
-In `full` mode, continue through the existing full-workflow sections below.
-Optional companions such as `b-phase`, `b-explore`, and `b-research` still
-require their own loader-native availability check before recommendation. In
-every other state, use only the self-contained mini workflow and installation
-handoff below; do not touch full-workflow-only dependencies.
+Apply [the planning capability probe](../_shared/planning-handoffs.md#verify-loader-capability) before reading subject artifacts, repo docs, or other skills. If the partial is absent in a standalone copy, use the injected session catalog or an exact-name active resolver for `b-build`, `b-review`, `b-save`: all = `full`, some = `partial`, none = `standalone`, no trustworthy probe = `unknown`. Never use filesystem or package presence as evidence. Continue in the mini workflow unless `full`.
 
 ## Write Boundary
 
-- You may write to `.context/**` and temporary scratch locations using native file tools (write/edit).
-- Save plans where the user can reuse them outside the context window.
-- Do not modify source files outside `.context/`.
-- **Allowed**: Native directory, listing, read, write, and edit tools for relevant `.context/**` artifacts and temporary scratch files.
-- **Blocked**: Bash redirects (`>`) and file modifications outside `.context/**`.
+- Read explicit user/session context, subject artifacts, and source as evidence. Write only planning/context artifacts through workflow state or the standalone local facility below; do not touch source or publish.
+- Use temporary scratch for drafts. Prove delivery with the saved plan's exact revision (or reread the same local file), including the scope and verification contract, per `b-proof-of-done`.
 
 Durable Buck artifacts are addressed through `workflow_state` or `bun skills/_shared/scripts/workflow-state-cli.ts`, per `skills/_shared/workflow-state-access.md`. The logical names below are the artifact identity. A `.context/` path is only the repo-files projection, not a required input. Do not construct SQL or call `sql_memory`.
 
 ## Subject Folder Use (Required)
 
-**Every b-plan session uses a subject folder.** Reuse the explicitly selected
-active subject when appropriate; otherwise create one:
-
-1. Infer a subject name from the conversation topic (kebab-case).
-2. Create `.context/YYYY-MM-DD.<subject-name>/`.
-3. Run `bun skills/_shared/scripts/subject-lifecycle.ts initialize --subject <folder> --json`.
-4. Write `plan-<topic>.md` inside it.
-5. Run `bun skills/_shared/scripts/subject-lifecycle.ts activate --subject <folder> --json`.
+Use the selected subject or infer `YYYY-MM-DD.<subject-name>` for new work. Retain `plan-<topic>.md` with kind `plan` and `expectedRevision: null` to prevent accidental overwrite. For a new subject with workflow-state tooling, use the lifecycle authority to initialize and activate it. Without workflow-state tooling, write the standalone plan in the local subject folder without inventing lifecycle metadata.
 
 **Example:**
 ```
@@ -95,28 +41,25 @@ active subject when appropriate; otherwise create one:
 
 ### Full mode
 
-Follow the shared protocol at `skills/_shared/subject-resolution.md`.
-If it resolves a subject, use it for all downstream artifact discovery. If it
-finds no subject, proceed as a fresh session.
+Follow the shared protocol at `skills/_shared/subject-resolution.md` to resolve a subject (through step 5, then step 7). Planning and revision target the parent plan, not a phase; do not ask for phase selection. If it finds no subject, proceed as a fresh session.
 
 ### Partial, standalone, or unknown mode
 
 Do **not** read `skills/_shared/subject-resolution.md`. Resolve locally:
 
-1. Use an explicit subject path/name from the user when provided.
-2. If `.context/workflow/current-session.json` exists, inspect its memory
-   file's `subject:` folder through
-   `bun skills/_shared/scripts/subject-lifecycle.ts inspect --subject <folder> --json`.
-   Reuse it only when `effectiveState` is `active`; a stale closed pointer is
-   not selection evidence.
-3. Inspect each `.context/YYYY-MM-DD.<subject>/` through the same authority.
-   A generated `.context/index/subjects.json` may be used only as a cache when
-   its freshness is verifiable.
-4. Zero active subjects means create a fresh folder. Exactly one may be
-   selected silently. For multiple active subjects, present **every** active
-   subject in a numbered list and wait for selection. A tool's option cap is
-   not permission to truncate or rank the list: use a plain menu or paginate.
-   Never infer that the newest active folder is the intended subject.
+1. Use an explicit plan or subject from the user when provided.
+2. When workflow-state tooling is available, discover and inspect visible subjects through it. Treat a current-session pointer only as a hint and confirm that its effective state is active or draft.
+3. Otherwise use local subjects and the lifecycle CLI if available. Without a lifecycle authority, use an explicit local target or ask which file to revise; never infer authorization to reopen.
+4. Prefer active subjects, then draft; if none are eligible, proceed fresh. If only one is eligible, use it. For several, present every eligible subject in a numbered list and wait; paginate or use a plain menu rather than truncating it.
+
+### Choose create or revise
+
+Treat an explicit plan artifact reference or `plan-*.md` path as the requested target, not a new subject name. Otherwise list the selected subject's plan artifacts through the configured workflow adapter. Only a standalone copy without workflow-state tooling may use the subject's local files; an adapter failure is not a missing plan.
+
+- Exclude `plan-*-phases.md` and `phase-N-*.md`; they are owned by `b-phase`.
+- In an active or draft subject, prefer a formal `plan-*.md` to `plan-draft-*.md` if both exist. One eligible plan → revise it in place; several → present a numbered selection and wait; none → create a new plan as below. If the user explicitly requested revision and no eligible target exists, report that rather than creating an unrequested replacement.
+- An explicitly selected completed subject requires confirmation to reopen. Do not write on malformed provenance. Honor an explicit request for a separate plan by resolving a new subject, not by replacing the existing plan.
+- For a revision, load [Revise an existing plan](references/revise-plan.md), apply it, and stop. Do not run plan-creation steps. Pass the selected capability mode to the revision protocol so full-only stitching remains full-only.
 
 
 After subject resolution, gather planning context from these additional sources:
@@ -144,16 +87,11 @@ still completes the planning deliverable:
 2. Use the Clarification Interview Protocol and User Goal Requirement below.
    Ask only questions that materially change scope, acceptance criteria,
    risks, or verification.
-3. Resolve or create the subject folder with the local protocol above.
-4. Initialize the subject through the lifecycle CLI, write the `plan-*.md`
-   using the Plan Frontmatter Template, then invoke `activate`. The plan must
-   include User Goal, Goal, context and assumptions, scope and out-of-scope,
-   affected files, implementation steps, acceptance criteria, verification,
-   and risks.
-5. Do not create or update backlog, memory, phase, eval-cell, review, or commit
+3. Use the resolved subject and create the plan under the existing write and lifecycle rules. Include User Goal, Goal, context and assumptions, scope and out-of-scope, affected files, implementation steps, acceptance criteria, verification, and risks.
+4. Do not create or update backlog, memory, phase, eval-cell, review, or commit
    artifacts. Do not recommend unavailable Buck skills as executable next
    steps.
-6. Finish with the saved plan path, detected state, missing sentinels when
+5. Finish with the saved plan path, detected state, missing sentinels when
    known, the applicable install/repair handoff, and the post-reload sentinel
    verification.
 
@@ -162,36 +100,17 @@ documentation, phasing, or commit behavior.
 
 ## Installation and Repair Handoff
 
-Do not install automatically. For `partial`, call this a **repair**; for
-`standalone`, call it an **installation**; for `unknown`, make it conditional
-on the user wanting the full workflow.
-
-| Harness | GitHub handoff |
-|---|---|
-| Pi | `pi install git:github.com/evilbuck/buck-workflow-pi` |
-| OMP | `omp install git:github.com/evilbuck/buck-workflow-pi` |
-| Claude Code | Clone `https://github.com/evilbuck/buck-workflow-pi` to a durable path, then run `bun <clone>/scripts/install.ts --source <clone> --harness claude`. |
-| OpenCode | Clone the same repository to a durable path, then run `bun <clone>/scripts/install.ts --source <clone> --harness opencode`. |
-| Antigravity (`agy`) | Clone the same repository to a durable path, then run `bun <clone>/scripts/install.ts --source <clone> --harness agy`. |
-| Codex | Clone `https://github.com/evilbuck/buck-workflow-pi` to a durable path, run `codex plugin marketplace add <clone>`, then restart the Codex desktop app and install **Buck Workflow** from the **Personal** marketplace. See `agent-install_instructions.md` for updates and verification. |
-| Unknown/other | First identify the harness, then use `https://github.com/evilbuck/buck-workflow-pi/blob/master/agent-install_instructions.md`; do not guess a global directory. |
-
-For symlink-based installs, preserve real destination files and use the
-installer's default non-force behavior (or `--dry-run`) first. Never point
-links into an ephemeral clone. After install/repair, restart or reload the
-agent session and repeat the exact `b-build`/`b-review`/`b-save` probe. Report
-`full` only when all three resolve in the refreshed active session.
+Use [the shared handoff](../_shared/planning-handoffs.md#install-or-repair-only-if-useful). A standalone copy missing the partial can point to the [public installation guide](https://github.com/evilbuck/buck-workflow-pi/blob/master/agent-install_instructions.md) and ask the user to reload and repeat the sentinel check; never install automatically.
 
 
 ## Clarification Interview Protocol
 
 If the work definition is ambiguous, underspecified, or hiding important tradeoffs:
 
-1. Ask targeted follow-up questions before finalizing the plan.
-2. Prefer one question at a time; if needed, ask a short batch of tightly related questions.
-3. Focus on missing information that changes the plan: user goal (who benefits, what changes for them), goals, constraints, non-goals, success criteria, rollout, verification, dependencies, or risk tolerance.
-4. **User goal gate**: if the plan has no `## User Goal` and the user has not waived with an explicit "technical chore", ask for one before finalizing. See the [User Goal Requirement](#user-goal-requirement) for details.
-5. If the user wants to move forward without answering everything, proceed with explicit assumptions and list open questions in the plan.
+Apply the shared [material question protocol](../_shared/planning-handoffs.md#resolve-one-material-question) when available. Standalone: ask one focused question with a recommended answer only if it changes scope, acceptance, constraints, rollout, verification, dependencies, or risk.
+
+- **User goal gate:** if the plan has no `## User Goal` and the user has not waived it with an explicit "technical chore", ask for one before finalizing. See the [User Goal Requirement](#user-goal-requirement).
+- If the user wants to move forward without answering everything, proceed with explicit assumptions and list open questions in the plan.
 
 ## Light Grill (Plan Evaluation)
 
@@ -301,14 +220,7 @@ Downstream skills read the user goal as the user-facing intent. A missing user g
 - Write tactical implementation plans as `plan-*.md` in the subject folder.
 - Write strategic specs as `spec-*.md` in the subject folder (for multi-session epics/PRDs).
 - If a spec already exists in the subject folder, reference it in the plan.
-- In `full` mode, create backlog items only for **clear near-term actionable
-  units** that emerge from the plan. One backlog item = one pickup-able unit
-  of work. Do not auto-expand specs/plans into a large queue.
-- When creating full-mode backlog items, create the backing item file
-  `.context/backlog/items/<slug>.md` with frontmatter (`title`,
-  `status: active`, `priority`, `created`, `updated`, `completed: null`,
-  `related`) and add a linked checkbox to `.context/backlog/todo.md`. If only
-  `.context/backlog.md` exists (legacy), use that format instead.
+- In `full` mode, use `b-backlog --local` for clear near-term actionable work that emerges from the plan. One item is one pickup-able unit; do not expand the whole plan into a queue. Never use `--issue` without an explicit external handoff request.
 - In `full` mode, recommend `b-build` for straightforward work and
   `b-build-hard` for ambiguous or high-risk work.
 - Recommend `b-explore` or `b-research` only when the relevant skill is

@@ -33,7 +33,7 @@ evaluation plan) and per-PR validation worktrees
   land it on a topic branch.
 - Commenting on / approving remote PRs → out of scope here.
 - Reviewing *your own* PR or PR comments → use `b-review` / `fix-pr`.
-- Code-reviewing a single PR in depth → use `code-review` / `code-review-universal`.
+- Code-reviewing a single PR in depth → use `code-review --mode=universal`.
 
 ## Posture: local-only
 
@@ -251,7 +251,7 @@ push — even if the user asks mid-session. Hand off:
 - "Adopt PR #N" → load `b-iterate` (small) or `b-build` (medium) on a topic branch.
 - "Open a PR with these upstream PRs bundled" → load `b-pr`.
 - "Comment / approve / request changes on a remote PR" → out of scope here.
-  Load `code-review` / `code-review-universal` (upstream) or `fix-pr` (this
+  Load `code-review --mode=universal` (upstream) or `fix-pr` (this
   fork) as a **separate** skill. Never `gh pr comment` / `gh pr review` from
   this one.
 
@@ -288,7 +288,7 @@ contract exists.
 | Skill | Relationship |
 |---|---|
 | `b-pr` | Opens a PR from an already-published branch in this fork (`--push` opts into publication in Pi/OMP); upstream evaluation stays local |
-| `b-pr-review-2-issues` | Ingests PR *review comments* into a plan; this skill evaluates the PR itself |
+| `fix-pr --plan-only` | Ingests PR *review comments* into a plan; this skill evaluates the PR itself |
 | `b-build` / `b-iterate` | Implements the work this skill recommends |
 | `b-review` | Reviews changes after they're built |
 | `b-plan` | Generic planning; this skill is a specialized form for upstream PR triage |

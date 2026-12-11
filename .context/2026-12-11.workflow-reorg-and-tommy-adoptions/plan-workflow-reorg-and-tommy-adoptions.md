@@ -4,9 +4,9 @@ date: 2026-12-11
 subject: 2026-12-11.workflow-reorg-and-tommy-adoptions
 topics: [workflow-reorg, skills-taxonomy, tommy-adoptions, omp-first, visual-qa, connectors, voice-filters]
 research: []
-iterations: [iterate-phase-1-prune-and-move-extras.md, iterate-phase-2-unify-improved-commands.md]
+iterations: [iterate-phase-1-prune-and-move-extras.md, iterate-phase-2-unify-improved-commands.md, iterate-phase-3-consolidate-skill-clusters.md, iterate-phase-3-cycle-2.md, iterate-phase-3-cycle-3.md]
 spec: null
-memory: [workflow-reorg-phase-1-2026-12-11.md, workflow-reorg-phase-2-2026-12-11.md]
+memory: [workflow-reorg-phase-1-2026-12-11.md, workflow-reorg-phase-2-2026-12-11.md, workflow-reorg-phase-3-2026-12-11.md]
 ---
 # Plan: Buck Workflow Reorganization & Tommy Product Skills Adoptions
 

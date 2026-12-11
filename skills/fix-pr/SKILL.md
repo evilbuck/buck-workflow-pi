@@ -5,8 +5,9 @@ description: >
   real head branch in a git worktree, validate and fix findings, commit and
   push, then poll for an independent re-review and repeat until settled or the
   loop cap is reached. Ask the engineer only when validity is genuinely
-  unclear. Use when the user wants PR review feedback or failing checks
-  actioned, or points at a PR URL/number for fixes.
+  unclear. Use for PR feedback or failing checks: fix by default, file issues
+  with --issues-only, or group comments into a plan with --plan-only.
+  `--dry-run` validates inventory without repo or PR mutation.
   OMP-first tooling; procedure is agent-agnostic. Load by skill name.
 ---
 
@@ -17,13 +18,11 @@ against current code, and **fix every valid finding by default** in a worktree
 on the PR's real head branch. Commit, push, wait for independent re-review, and
 repeat until the PR is settled or the configured loop cap is reached.
 
-This is **not** a code reviewer and **not** a planner-only skill.
+This consumes existing feedback; use `code-review` to author a review, or `b-review` to check Buck implementation against its plan.
 
-| Skill | Stops at | Mutates code? |
-|---|---|---|
-| `code-review` / `code-review-universal` | Posts a review | No |
-| `b-pr-review-2-issues` | Plan artifact in `.context/` | No |
-| **`fix-pr`** | Settled PR; filed issues only when explicitly requested | **Yes** |
+## Select disposition before checkout
+
+`--plan-only` routes straight to [Plan from feedback](references/plan-from-feedback.md). It reads one exhaustive inventory and retains only planning/context artifacts, without local Git or remote mutations. It never enters the default worktree/validation/fix loop, issue filing, polling, or its memory closeout. Other modes keep their existing behavior.
 
 ## Surface — skill only (no prompt wrapper)
 
@@ -69,6 +68,10 @@ contract: a compact summary, pinned `headRefOid`, candidate IDs, and one full
 inventory at `inventoryPath`. Use that inventory as the sole exhaustive source;
 never merge it with rendered `pr://` comments, reviews, threads, checks, or
 other partial projections.
+The inventory file is private. For agent handoffs, select only required fields;
+never print, pass through a tool response, or retain the `rawBody` column.
+The plan-only reference uses private exact-body duplicate metadata and defines
+what can appear in its redacted retained attachments.
 
 Rules:
 
@@ -128,12 +131,16 @@ fix-pr <pr-number>
 fix-pr <pr-url>
 fix-pr <pr> --max-loop=<n>   # positive integer; default 10 fix/review loops
 fix-pr <pr> --issues-only    # file issues instead of changing code
+fix-pr <pr> --plan-only      # classify and group comments; retain a plan only
 fix-pr <pr> --dry-run        # validate + inventory only; no repo or PR mutation
 ```
 
 If no PR is given, resolve the open PR for the current branch via `gh pr view`;
 if none exists, ask for its URL or number. Reject a missing, zero, negative, or
 non-integer `--max-loop` value. The flag applies only to fix mode.
+Do not combine `--plan-only` with `--issues-only`, `--dry-run`, or
+`--max-loop`; report the conflict before reading or mutating the PR. For
+plan-only, resolve the same PR coordinates without checking out its branch.
 
 ## Completion contract
 
@@ -525,8 +532,7 @@ Unresolved: <none only when settled | exact findings, pending: <name>, or missin
 
 ## Related skills
 
-- `b-pr-review-2-issues` — plan-only ingestion (no code mutation)
-- `b-issue-create` — richer AFK handoff from plan/spec context
+- `b-backlog --issue` — richer AFK handoff from plan/spec context
 - `b-iterate` — small follow-ups after fixes land
 - `git-commit` — conventional commit helper when present
-- `code-review-universal` — authoring reviews (opposite direction)
+- `code-review --mode=universal` — authoring reviews (opposite direction)

@@ -10,8 +10,8 @@ Tracker: **GitHub Issues** on `evilbuck/buck-workflow-pi`.
 
 ## Repo conventions
 
-- Every handoff/tracking issue links the **active branch** and the **`.context` artifacts** behind it (plan, research, memory, presentations), so another agent can cold-start from the issue alone.
-- The creation flow — subject-local artifact → backlog item → body file → `gh issue create --body-file` → link-back — is defined in `skills/b-issue-create/SKILL.md`; follow it instead of free-handing issue bodies.
+- Every handoff/tracking issue identifies a reachable **branch or commit** and links shareable supporting artifacts (plan, research, memory, presentation) so another agent can start cold.
+- Follow [`/b-backlog --issue`](../../skills/b-backlog/references/tracker-handoff.md) for draft, registration, authorized publication and link-back.
 - Verify after creating: `read issue://<N>` shows the expected body, labels, and open state.
 
 ## Labels

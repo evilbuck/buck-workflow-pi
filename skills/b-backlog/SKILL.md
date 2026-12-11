@@ -1,6 +1,6 @@
 ---
 name: b-backlog
-description: Delegate to a subagent to author a buck-workflow backlog item and register it in todo.md. Use when a piece of work is identified (from conversation, a plan, a review finding, or an explicit description) and needs durable tracking in the buck-workflow backlog.
+description: Track deferred work as a local Buck backlog item, or turn an approved plan into an AFK-ready external tracker issue. Use --local (default) for parking work and --issue for external handoff.
 triggers:
   - /b-backlog
   - add to backlog
@@ -9,34 +9,18 @@ triggers:
   - track this as backlog
 ---
 
-# b-backlog: Backlog Item Authoring
+# b-backlog: Track work locally or hand it to a tracker
 
-Create a buck-workflow backlog item via a dedicated subagent, then register it in `.context/backlog/todo.md`. The subagent writes the item file and proposes the todo line + related links; the parent reviews and commits the todo registration.
+Read a description, review finding, or existing plan/spec and related artifacts. Choose one target before writing:
 
-## When to Use
+| Target | Outcome |
+|---|---|
+| `--local` (default) | Write one backlog item and register it in `todo.md` using the procedure below. No tracker reads/writes, commits or pushes. |
+| `--issue` | Follow [External issue handoff](references/tracker-handoff.md) for an approved plan/spec. Retain the local item as well; external issue creation and any required push require explicit authorization. |
 
-- A piece of work surfaces in conversation that isn't happening this session
-- `/b-review` surfaces an out-of-plan follow-up that needs tracking
-- A plan or spec identifies deferred scope
-- The user explicitly says "backlog this" or similar
-- A decision is made to defer scope from the current plan
+Reject conflicting target flags. An unambiguous request to file externally selects `--issue`; otherwise use the local default. Work happening now does not belong in the backlog; unclear work belongs in `b-brainstorm` or `b-plan` first. Architecture discussion belongs in `b-arch-qa`; memory of completed work is `b-save`.
 
-## When NOT to Use
-
-- Work that is happening **now** → do it, don't backlog it
-- GitHub issue creation → use `/b-issue-create`
-- A full plan/spec that doesn't exist yet → use `/b-brainstorm` or `/b-plan` first, then backlog the resulting work if it's being deferred
-- Memory capture of what happened → use `/b-save`
-
-## Write Boundary
-
-- `.context/backlog/items/<slug>.md` — new item file (subagent writes)
-- `.context/backlog/todo.md` — one checkbox line appended (parent writes, after review)
-- Read-only scan of `.context/` (plans, specs, memory, subjects) to propose `related:` links
-
-The subagent does not touch application code, CI, infra, tests, or any other `.context/` artifact.
-
-Durable Buck artifacts are addressed through `workflow_state` or `bun skills/_shared/scripts/workflow-state-cli.ts`, per `skills/_shared/workflow-state-access.md`. The logical names below are the artifact identity. A `.context/` path is only the repo-files projection, not a required input. Do not construct SQL or call `sql_memory`.
+Use the configured [workflow adapter](../_shared/workflow-state-access.md), never SQL or a second file store. One item is `{ subjectId: "backlog", kind: "backlog", logicalName: "items/<slug>.md" }`; the queue is the same subject/kind with `logicalName: "todo.md"`. In repo-files these project into `.context/backlog/`. Read visible related artifacts to propose `related:` links. Neither route edits application code.
 
 ## Approved Item Schema
 
@@ -96,68 +80,21 @@ related:
 - Derived from the title; drop articles and filler
 - Must be unique within `.context/backlog/items/` — if a collision exists, append a disambiguator (e.g. `-2`, or the distinguishing noun)
 
-## Subagent Delegation Protocol
+## Local capture and registration (both targets)
 
-### 1. Parent gathers input
+1. Read the queue and proposed item by logical reference. Ask one question only if the work would otherwise be untrackable. A missing adapter row is not proof that its repo-files projection is absent: in repo-files mode check `.context/backlog/todo.md`, the legacy `.context/backlog.md` if the canonical queue is absent, and the proposed `.context/backlog/items/<slug>.md` before any capture write. Never use checkout files as a fallback on another adapter.
+2. If a canonical queue or same-name item exists but is not retained, adopt it first: `write` its **exact bytes** using `bytesBase64` and `expectedRevision: null`, then read back and reconcile the result. Repo-files refuses to replace differing projection bytes; if adoption races, reread the winner rather than retrying a blind create. If only `.context/backlog.md` exists, stop before capture and have the operator migrate the flat queue with its links intact; do not start a second empty queue. A truly new project can use `expectedRevision: null` to create the queue.
+3. Reuse a verified existing item for the same outcome (including a retry after partial registration); otherwise disambiguate the slug. Draft and retain only a new item with `expectedRevision: null`; read that exact revision. If another writer has claimed it, compare the retained scope before deciding to reuse or disambiguate. Never update someone else's item to make a retry fit.
+4. Append one `- [ ] [<Title>](items/<slug>.md)` to the current queue, preserving its contents, only when that exact item link is missing. Use `correct` with the queue token, its exact `predecessorRevision`, and `register-backlog:<slug>:<predecessorRevision>` as the idempotency key; for a new queue only, use null-CAS `write`. On stale CAS, reread and reapply only the missing link. A lost result retries the same correction or reads the link back; never append it twice.
+5. Read back the exact queue revision and confirm the link resolves to the item. Report both refs/revisions, priority and related links following `b-proof-of-done`. If either write/readback fails, name the partial state; do not claim it is registered.
 
-The parent identifies what's being backlogged from one of:
-
-- The active conversation (most common — "backlog this thing we just discussed")
-- An explicit description passed as `$ARGUMENTS` to `/b-backlog`
-- A reference to an existing plan, spec, or subject folder (turn its scope into a tracked item)
-
-If the input is ambiguous (what is the work? why backlog it now vs. do it?), the parent asks **one** targeted clarifying question before dispatching. Do not dispatch with a guess.
-
-### 2. Parent spawns the subagent
-
-Dispatch a single `task` subagent with:
-
-- `role`: **"Backlog Curator"** — a specialist lens for crafting scannable, actionable backlog entries
-- A prompt that includes:
-  - The approved schema (frontmatter + minimal body shape) above — copy it into the prompt verbatim, don't rely on the subagent knowing this skill
-  - The gathered input (conversation summary, description, or plan/spec reference)
-  - Instructions to scan `.context/` for related artifacts (plans, specs, memory files, subject folders, skills) and populate `related:`
-  - Instructions to propose a unique slug
-  - Instructions to **write** the item file to `.context/backlog/items/<slug>.md`
-  - Instructions to **return** (not write): the proposed todo.md checkbox line and the final `related:` list
-  - Today's date for `created:` / `updated:`
-
-The parent's prompt to the subagent MUST include the schema. Subagents do not inherit skill context.
-
-### 3. Subagent work
-
-The subagent:
-
-1. Picks a slug from the title
-2. Checks `.context/backlog/items/` for collisions
-3. Scans `.context/` (subjects, plans, specs, memory index) for related artifacts and drafts the `related:` list
-4. Writes `.context/backlog/items/<slug>.md` with the approved schema
-5. Returns to the parent:
-   - The item path
-   - The proposed todo.md line: `- [ ] [<Title>](items/<slug>.md)` (with optional ` — <priority>` suffix when helpful for scanning)
-   - The final `related:` list as written into the file
-
-The subagent does **not** edit `todo.md`. The parent does, after review.
-
-### 4. Parent reviews and registers
-
-The parent:
-
-1. Reads the freshly written item file
-2. Presents to the user: the item path, the title, the priority, the proposed todo line, and the `related:` list
-3. On user confirmation (or implicit approval if the user moves on), appends the proposed checkbox line to `.context/backlog/todo.md`
-
-If the user wants changes, the parent either edits the file directly (for small fixes) or re-dispatches the subagent (for substantive rewrites).
-
-### 5. Parent reports
-
-One short message: item path, todo registration confirmed, recommended next step (usually `/b-plan` when the item is ready to be worked, or nothing if it's parked).
+The local route stops there; the external route returns through the tracker procedure above.
 
 ## Output
 
 ```
-Backlog item created: .context/backlog/items/<slug>.md
-Registered in: .context/backlog/todo.md
+Backlog item: <artifact ref and revision; projection path if applicable>
+Registered in: <queue artifact ref and revision>
 Priority: <high|medium|low>
 Related: <comma-separated list, or "none identified">
 ```
