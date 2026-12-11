@@ -11,6 +11,7 @@ steps, then **Eat** — the check that it worked.
 4. [Inspect project token use](inspect-project-token-use.md)
 5. [Recall project memories](recall-project-memories.md)
 6. [Turn automatic memory capture off](toggle-turn-memory.md)
+7. [Create a pull request with /b-pr](create-pull-request.md)
 
 ## Durable workflow state
 

@@ -17,8 +17,8 @@ codex plugin marketplace list
 Restart the Codex desktop app, open the **Plugins Directory**, choose the
 **Personal** marketplace, and install **Buck Workflow**. Start a new Codex
 session afterward. The core workflows are available as `$b-plan`, `$b-build`,
-`$b-build-hard`, `$b-review`, `$b-save`, and `$b-commit`; Codex can also select
-the matching skill from a normal request.
+`$b-build-hard`, `$b-review`, `$b-save`, `$b-commit`, and `$b-pr`.
+These use portable skills, not Pi/OMP extensions; `$b-commit` loads the bundled `git-commit` skill.
 
 For a checkout under active development, run `codex plugin marketplace add .`
 from the repository root. After updating the clone, run

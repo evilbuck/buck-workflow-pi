@@ -154,6 +154,16 @@ export async function selectInteractiveModel(request: InteractiveSelectRequest):
   return { ok: true, id: pick.id, thinking: pick.thinking };
 }
 
+function routedSkill(text: string): { skill: string; stage: BuckStageKey } | undefined {
+  // OMP RPC can emit input before dispatching the slash handler. The
+  // deterministic checkpoint handlers own their model calls.
+  if (/^\/b-(?:commit|save)(?:\s|$)/.test(text)) return;
+  const skill = text.match(SKILL_PREFIX)?.[1];
+  if (!skill) return;
+  const stage = INTERACTIVE_STAGE_BY_SKILL[skill];
+  if (stage) return { skill, stage };
+}
+
 export function wireInteractiveModelSwitch(pi: ExtensionAPI, deps: InteractiveSwitchDeps = {}): void {
   const select = deps.select ?? selectInteractiveModel;
   const now = deps.now ?? Date.now;
@@ -170,15 +180,13 @@ export function wireInteractiveModelSwitch(pi: ExtensionAPI, deps: InteractiveSw
 
   pi.on("input", async (event, ctx) => {
     const text = event.text?.trim() ?? "";
-    const skill = text.match(SKILL_PREFIX)?.[1];
-    const stage = skill ? INTERACTIVE_STAGE_BY_SKILL[skill] : undefined;
-    if (!skill || !stage) return { action: "continue" as const };
+    const route = routedSkill(text);
+    if (!route) return { action: "continue" as const };
     return handleMappedInput({
       pi,
       host: ctx as SwitchHost,
       cwd: cwd || (ctx as SwitchHost).cwd || "",
-      stage,
-      skill,
+      ...route,
       text,
       select,
       now,

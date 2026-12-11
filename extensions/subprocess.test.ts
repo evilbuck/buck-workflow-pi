@@ -110,10 +110,10 @@ describe("createLineRing", () => {
 describe("recordCommandError", () => {
 	it("appends a compact command-error entry", () => {
 		const appendEntry = vi.fn();
-		recordCommandError({ appendEntry }, "b-save-improved", "preflight", "not a git repository", 1);
+		recordCommandError({ appendEntry }, "b-save", "preflight", "not a git repository", 1);
 		expect(appendEntry).toHaveBeenCalledTimes(1);
 		expect(appendEntry).toHaveBeenCalledWith(
-			"b-save-improved-error",
+			"b-save-error",
 			expect.objectContaining({
 				step: "preflight",
 				code: 1,
@@ -125,13 +125,13 @@ describe("recordCommandError", () => {
 
 	it("omits code when it is not provided", () => {
 		const appendEntry = vi.fn();
-		recordCommandError({ appendEntry }, "b-commit-improved", "scribe", "draft failed");
+		recordCommandError({ appendEntry }, "b-commit", "scribe", "draft failed");
 		expect(appendEntry.mock.calls[0][1]).not.toHaveProperty("code");
 	});
 
 	it("clips long messages", () => {
 		const appendEntry = vi.fn();
-		recordCommandError({ appendEntry }, "b-save-improved", "apply", "x".repeat(600));
+		recordCommandError({ appendEntry }, "b-save", "apply", "x".repeat(600));
 		const payload = appendEntry.mock.calls[0][1] as { message: string };
 		expect(payload.message.length).toBe(501);
 		expect(payload.message.endsWith("…")).toBe(true);
@@ -141,7 +141,7 @@ describe("recordCommandError", () => {
 		expect(() => {
 			recordCommandError(
 				{ appendEntry: () => { throw new Error("no session"); } },
-				"b-save-improved",
+				"b-save",
 				"apply",
 				"boom",
 			);

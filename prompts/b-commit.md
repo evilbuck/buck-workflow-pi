@@ -1,13 +1,11 @@
 ---
-description: Create a Conventional Commits message and run git commit. Pass `force` to override protected-branch restrictions (main/master/develop). Backed by the git-commit skill.
+description: Create a Conventional Commit from staged changes. Use `force` or `--force` to override the protected-branch guard.
 ---
 
 # B Commit
 
 $ARGUMENTS
 
-Load and follow the `git-commit` skill:
-
-```
-skills/git-commit/SKILL.md
-```
+Pi and OMP run the deterministic `/b-commit` extension when it is loaded.
+Otherwise, load the installed `git-commit` skill with the arguments above
+(`../skills/git-commit/SKILL.md` relative to this prompt's source, not the working directory).

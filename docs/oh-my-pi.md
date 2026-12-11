@@ -49,7 +49,9 @@ Same TypeScript extension system as Pi, but under `~/.omp/`:
 
 ### Extension activity convention (bundled with buck-workflow)
 
-Long-running slash commands surface work-in-progress through non-modal status/widget surfaces rather than `pi.sendMessage` or `ctx.ui.custom()`. `/b-pr-improved`, `/b-commit-improved`, and `/b-save-improved` use the shared activity handle below; OMP `eval` runners surface their own `phase()` and `log()` milestones.
+Long-running slash commands surface work-in-progress through non-modal status/widget surfaces rather than `pi.sendMessage` or `ctx.ui.custom()`. `/b-pr` and `/b-commit` use the shared activity handle below; OMP `eval` runners surface their own `phase()` and `log()` milestones. The deterministic `/b-save`, `/b-commit`, and `/b-pr` handlers take precedence over their portable prompts when the extension is loaded.
+
+For target selection and preview, see [Create a pull request with `/b-pr`](howto/create-pull-request.md).
 
 - **Footer spinner** — `ctx.ui.setStatus(key, "<frame> <phase>")`. Frames advance on a small bounded interval; the status **key** identifies the owning command (`<command>:activity`), while the rendered text carries only the spinner frame and the current semantic phase. `setWorkingMessage` does not animate during nested work, so it is not the surface to drive.
 - **Live activity widget** — `ctx.ui.setWidget(key, lines, { placement: "aboveEditor" })`. Reserved for a short transient window above the editor. One header line plus at most eight activity lines by default (well under OMP's 10-line string-widget cap). Use `setWidget(key, undefined, ...)` to clear it.

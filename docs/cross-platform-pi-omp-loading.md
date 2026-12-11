@@ -122,13 +122,13 @@ OMP's extension loader imports a package's `extensions/index.ts` and invokes its
 
 | Pi method | OMP status | Workaround |
 |---|---|---|
-| `pi.registerCommand(name, ...)` | **Limited** — slash commands must also exist in `commands/` for OMP discovery; `registerCommand` alone won't surface `/foo` to OMP users | Add a `commands/<name>.md` symlink AND keep the `registerCommand` call |
+| `pi.registerCommand(name, ...)` | Registers the extension handler | To also provide a fallback, keep a `commands/<name>.md` symlink to the portable prompt |
 | `pi.getModel()` | Missing in some OMP builds | Read model from `ctx.model` instead, or guard with a feature check |
 | `pi.setModel()` | Behaves differently; some event hooks are no-ops | Test in OMP explicitly; don't rely on `model_select` round-trip semantics |
 | `pi.appendEntry(type, data)` | Some custom entry types are not registered | Use standard entry types only, or write to disk directly |
 | `pi.on(eventName, handler)` | All standard events present; some custom events no-op | Stick to documented event names |
 
-**The b-save lesson:** the `b-save` slash command in `extensions/index.ts` is registered via `pi.registerCommand("b-save", ...)` AND tracked in the `input` event handler (which only fires in Pi). For OMP users, `/b-save` was invisible until `prompts/b-save.md` and `commands/b-save.md` (`-> ../prompts/b-save.md`) were created so both runtimes converge on the same prompt/skill surface.
+`/b-save`, `/b-commit`, and `/b-pr` use the extension handler in both hosts when it is loaded. The same name resolves to the portable prompt without the handler.
 
 **b-mode and b-restrict remain Pi-only.** They are state toggles (`buck_workflow_mode_active`, `plan_mode_active`, `restrict_cwd_active`) on `.context/workflow/current-session.json`.
 

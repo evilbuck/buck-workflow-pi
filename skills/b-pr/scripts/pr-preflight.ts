@@ -18,6 +18,7 @@
 import { execFileSync } from "node:child_process";
 import { accessSync, closeSync, constants, existsSync, openSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { previewBase, prError, resolveTarget, type PrTarget } from "./pr-publication.js";
 
 // ---------- types ----------
 
@@ -50,11 +51,14 @@ interface ContextArtifact {
 }
 
 interface PreflightOutput {
+  head_sha?: string;
   current_branch: string;
   repo_root: string;
   base_candidates: CandidateBase[];
   chosen_base?: string;
   chosen_base_remote?: string;
+  base_ref?: string;
+  pr_target?: PrTarget;
   behind_count?: number;
   ahead_count?: number;
   commits?: CommitInfo[];
@@ -75,7 +79,7 @@ interface PreflightOutput {
 // ---------- utilities ----------
 
 function die(msg: string, code = 1): never {
-  // stderr for humans; stdout JSON so orchestrators (b-pr-improved) can surface the message.
+  // stderr for humans; stdout JSON so /b-pr can surface the message.
   console.error(`pr-preflight: error: ${msg}`);
   console.log(JSON.stringify({ error: msg }));
   process.exit(code);
@@ -147,29 +151,25 @@ const EXEC_OPTS = {
   stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"],
   // Hard ceiling so a bad wrapper never wedges the agent session again.
   timeout: 60_000,
+  env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
 };
 
 function execGit(args: readonly string[]): string {
   try {
     return execFileSync(GIT_BIN, args as string[], EXEC_OPTS);
-  } catch (e: unknown) {
-    const err = e as Error & { stderr?: Buffer | string };
-    const stderr = (typeof err.stderr === "string" ? err.stderr : err.stderr?.toString())?.trim() || err.message;
-    die(`git ${args.join(" ")} failed: ${stderr}`);
+  } catch {
+    die(`git ${args[0]} failed. Check the repository state and access to the selected remote.`);
   }
 }
 
 
 // Run git without dying — returns status for ops (like rebase) that may legitimately fail.
-function tryGit(args: readonly string[]): { ok: boolean; stdout: string; stderr: string } {
+function tryGit(args: readonly string[]): { ok: boolean; stdout: string } {
   try {
     const stdout = execFileSync(GIT_BIN, args as string[], EXEC_OPTS);
-    return { ok: true, stdout, stderr: "" };
-  } catch (e: unknown) {
-    const err = e as Error & { stderr?: Buffer | string; stdout?: Buffer | string };
-    const stdout = typeof err.stdout === "string" ? err.stdout : err.stdout?.toString() ?? "";
-    const stderr = (typeof err.stderr === "string" ? err.stderr : err.stderr?.toString())?.trim() || err.message;
-    return { ok: false, stdout, stderr };
+    return { ok: true, stdout };
+  } catch {
+    return { ok: false, stdout: "" };
   }
 }
 
@@ -210,6 +210,7 @@ interface RunState {
   gitDir: string;
   baseCacheFile: string;
   currentBranch: string;
+  baseRemote: string;
   baseCandidates: CandidateBase[];
   chosenBaseArg: string | undefined;
   baseSource: "candidates" | "cache" | "flag";
@@ -250,27 +251,26 @@ function requireRepoState(): Pick<RunState, "repoRoot" | "gitDir" | "baseCacheFi
   return { repoRoot, gitDir, baseCacheFile, currentBranch };
 }
 
-/** Fetch latest remote refs (best-effort, don't fail on network issues). */
-function fetchBestEffort(): void {
-  try {
-    execFileSync(GIT_BIN, ["fetch", "--prune"], EXEC_OPTS);
-  } catch {
-    // Network issue — continue with local refs
+function fetchRemote(remote: string, url = remote): void {
+  // Ignore configured ref mappings: only this tracking namespace may change.
+  execGit(["fetch", "--prune", "--no-tags", "--no-recurse-submodules", "--refmap=", url,
+    `+refs/heads/*:refs/remotes/${remote}/*`]);
+}
+
+function baseCandidate(state: RunState, name: string): CandidateBase | undefined {
+  const remote = state.baseRemote;
+  if (tryGit(["rev-parse", "--verify", `refs/remotes/${remote}/${name}^{commit}`]).ok) {
+    return { name, exists: true, remote };
+  }
+  if (state.dryRun && remote === "origin" && tryGit(["rev-parse", "--verify", `refs/heads/${name}^{commit}`]).ok) {
+    return { name, exists: true, remote: "" };
   }
 }
 
-/** Detect candidate base branches (remote refs first, then local). */
-function gatherBaseCandidates(): CandidateBase[] {
+/** Detect candidate base branches in the selected remote. */
+function gatherBaseCandidates(state: RunState): CandidateBase[] {
   const candidateNames = ["main", "master", "dev", "develop"];
-  const baseCandidates = candidateNames.map((name) => {
-    if (tryGit(["rev-parse", "--verify", `refs/remotes/origin/${name}`]).ok) {
-      return { name, exists: true, remote: "origin" };
-    }
-    if (tryGit(["rev-parse", "--verify", `refs/heads/${name}`]).ok) {
-      return { name, exists: true, remote: "" }; // local only
-    }
-    return { name, exists: false, remote: "origin" };
-  }).filter((c) => c.exists);
+  const baseCandidates = candidateNames.flatMap((name) => baseCandidate(state, name) ?? []);
   if (baseCandidates.length === 0) {
     die("no candidate base branches found (checked: main, master, dev, develop)");
   }
@@ -284,12 +284,11 @@ function resolveChosenBase(state: RunState): void {
     : existsSync(state.baseCacheFile) ? readFileSync(state.baseCacheFile, "utf-8").trim() || undefined
     : undefined;
   if (!cached) return;
-  const stillExists = tryGit(["rev-parse", "--verify", `refs/remotes/origin/${cached}`]).ok
-    || tryGit(["rev-parse", "--verify", `refs/heads/${cached}`]).ok;
+  const stillExists = Boolean(baseCandidate(state, cached));
   if (stillExists) {
     state.chosenBaseArg = cached;
     state.baseSource = "cache";
-  } else {
+  } else if (!state.dryRun) {
     try { unlinkSync(state.baseCacheFile); } catch { /* stale — forget it */ }
   }
 }
@@ -306,17 +305,12 @@ function emitCandidatesAndExit(state: RunState): never {
   process.exit(0);
 }
 
-/** Validate the chosen base — candidate list first, then any existing local/remote ref. */
+/** Resolve the selected name only within the selected repository's refs. */
 function chosenBaseCandidate(state: RunState, name: string): CandidateBase {
-  const candidate = state.baseCandidates.find((c) => c.name === name);
+  if (!tryGit(["check-ref-format", `refs/heads/${name}`]).ok) die("Invalid base branch name.");
+  const candidate = baseCandidate(state, name);
   if (candidate) return candidate;
-  if (tryGit(["rev-parse", "--verify", `refs/remotes/origin/${name}`]).ok) {
-    return { name, exists: true, remote: "origin" };
-  }
-  if (tryGit(["rev-parse", "--verify", `refs/heads/${name}`]).ok) {
-    return { name, exists: true, remote: "" };
-  }
-  die(`base branch '${name}' not found among candidates or git refs: ${state.baseCandidates.map((c) => c.name).join(", ")}`);
+  die(`Base branch not found among candidates or selected Git refs: ${state.baseCandidates.map((c) => c.name).join(", ")}`);
 }
 
 /** behind/ahead counters for HEAD vs the base. */
@@ -348,13 +342,12 @@ function emitRebaseConflictOrDie(
   state: RunState,
   baseRef: string,
   counts: { behind: number; ahead: number },
-  stderr: string,
 ): never {
   const conflictRaw = tryGit(["diff", "--diff-filter=U", "--name-only"]).stdout.trim();
   const conflictedFiles = conflictRaw ? conflictRaw.split("\n").filter(Boolean) : [];
   if (conflictedFiles.length === 0) {
     // Not a merge conflict — hook refusal, autostash apply failure, or other.
-    die(`git rebase --autostash ${baseRef} failed (no merge conflicts detected — hook or other refusal): ${stderr}`);
+    die("git rebase --autostash failed without merge conflicts. Check for a Git hook or worktree error.");
   }
   const output: PreflightOutput = {
     current_branch: state.currentBranch,
@@ -362,6 +355,7 @@ function emitRebaseConflictOrDie(
     base_candidates: state.baseCandidates,
     chosen_base: state.chosenBaseArg,
     chosen_base_remote: state.chosenCandidate?.remote,
+    base_ref: baseRef,
     behind_count: counts.behind,
     ahead_count: counts.ahead,
     base_source: state.baseSource,
@@ -384,10 +378,10 @@ function rebaseIfNeeded(state: RunState, baseRef: string): { behind: number; ahe
   // Fetch already ran. Replay our commits onto the base.
   // --autostash: dirty tracked files are stashed before the rebase and popped after,
   // so local WIP never blocks an otherwise-clean rebase (the failure mode that used
-  // to surface as exit 1 "no output" in b-pr-improved).
+  // to surface as exit 1 "no output" in the PR extension).
   const rebaseResult = tryGit(["rebase", "--autostash", baseRef]);
   if (!rebaseResult.ok) {
-    emitRebaseConflictOrDie(state, baseRef, counts, rebaseResult.stderr);
+    emitRebaseConflictOrDie(state, baseRef, counts);
   }
   // Clean rebase — recompute counts against the new HEAD.
   state.rebased = true;
@@ -489,43 +483,66 @@ function gatherContextArtifacts(repoRoot: string, contextFiles: FileStat[]): Con
   return artifacts;
 }
 
-function main(): void {
+async function prepareRun() {
+  const args = process.argv.slice(2);
+  const flags = parseRunFlags(args);
+  const local = requireRepoState();
+  const push = !flags.dryRun && args.includes("--push");
+  const target = flags.dryRun ? undefined : await resolveTarget(local.repoRoot, push);
+  const base = target ?? await previewBase(local.repoRoot);
+  const { remote: baseRemote } = base;
+  const cacheSuffix = baseRemote === "origin" ? "" : `-${encodeURIComponent(base.repo ?? baseRemote)}`;
   const state: RunState = {
-    ...parseRunFlags(process.argv.slice(2)),
-    ...requireRepoState(),
+    ...flags, ...local, baseRemote,
+    baseCacheFile: local.baseCacheFile + cacheSuffix,
     baseCandidates: [],
     chosenCandidate: null,
     rebased: false,
   };
 
-  fetchBestEffort();
-  state.baseCandidates = gatherBaseCandidates();
+  if (target) {
+    fetchRemote(baseRemote, target.url);
+    if (push && baseRemote !== "origin") fetchRemote("origin");
+  }
+  return { state, target, push };
+}
+
+async function main(): Promise<void> {
+  const { state, target, push } = await prepareRun();
+  state.baseCandidates = gatherBaseCandidates(state);
   resolveChosenBase(state);
   if (!state.chosenBaseArg) {
     emitCandidatesAndExit(state);
   }
   const name = state.chosenBaseArg;
   state.chosenCandidate = chosenBaseCandidate(state, name);
+  if (name === state.currentBranch && target && (target.repo === target.headRepo || push)) {
+    die("PR head and base must be different branches when targeting or publishing to origin.");
+  }
 
   // Cache the confirmed base so subsequent runs skip the prompt.
   // (No-op in dry-run so a wrong preview never poisons the cache.)
   if (!state.dryRun) writeFileSync(state.baseCacheFile, name + "\n");
 
   const baseRef = state.chosenCandidate.remote
-    ? `${state.chosenCandidate.remote}/${state.chosenCandidate.name}`
-    : state.chosenCandidate.name;
+    ? `refs/remotes/${state.chosenCandidate.remote}/${state.chosenCandidate.name}`
+    : `refs/heads/${state.chosenCandidate.name}`;
 
   const counts = rebaseIfNeeded(state, baseRef);
+  const headSha = execGit(["rev-parse", "HEAD"]).trim();
   const commits = gatherCommits(baseRef);
   const stats = gatherFileStats(baseRef);
   const contextArtifacts = gatherContextArtifacts(state.repoRoot, stats.context);
 
   const output: PreflightOutput = {
     current_branch: state.currentBranch,
+    head_sha: headSha,
     repo_root: state.repoRoot,
     base_candidates: state.baseCandidates,
     chosen_base: state.chosenBaseArg,
     chosen_base_remote: state.chosenCandidate.remote,
+    base_ref: baseRef,
+    pr_target: target,
     behind_count: counts.behind,
     base_source: state.baseSource,
     rebased: state.rebased,
@@ -543,4 +560,4 @@ function main(): void {
   console.log(JSON.stringify(output, null, 2));
 }
 
-if (import.meta.main) main();
+if (import.meta.main) await main().catch((error) => die(prError(error)));

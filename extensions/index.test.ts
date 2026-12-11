@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
+import wireOmp from "./index.js";
+import wirePi from "./pi-entry.js";
 import { BUCK_STAGE_KEYS } from "./omp-models.js";
 import {
   CONVERSATION_TAIL_CHARS,
@@ -64,6 +66,19 @@ async function emit(handlers: Map<string, Function[]>, event: string, payload: u
   for (const handler of handlers.get(event) ?? []) result = await handler(payload, ctx);
   return result;
 }
+
+describe.each([["OMP", wireOmp], ["Pi", wirePi]] as const)("%s runtime entry", (_host, wire) => {
+  it("exposes one deterministic command per checkpoint or PR verb", () => {
+    const registerCommand = vi.fn();
+    const { api } = fakeApi();
+    Object.assign(api, { registerCommand, registerTool: vi.fn() });
+    wire(api);
+    const names = registerCommand.mock.calls.map(([name]) => String(name));
+    expect(names.filter((name) => /^b-(commit|pr|save)(-|$)/.test(name)).sort()).toEqual([
+      "b-commit", "b-pr", "b-save",
+    ]);
+  });
+});
 
 describe("interactive stage table", () => {
   it("covers every pinned stage except unwired choice and retired present", () => {
@@ -162,6 +177,22 @@ describe("interactive host adapter", () => {
     expect(input).toEqual({ action: "continue" });
     expect(seen[0]).toMatchObject({ skill: "b-phase", stage: "phase" });
     expect(setModel).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves runtime checkpoint commands alone without disabling skill stage routing", async () => {
+    const { api, handlers, setModel } = fakeApi();
+    const select = vi.fn(async (): Promise<InteractiveSelectResult> => ({
+      ok: true, id: "provider/picked", thinking: "high",
+    }));
+    wireInteractiveModelSwitch(api, { select });
+    const ctx = host(tempDir());
+    for (const text of ["/b-commit", "/b-save", "/b-commit --dry-run", "/b-save --dry-run"]) {
+      expect(await emit(handlers, "input", { text }, ctx)).toEqual({ action: "continue" });
+    }
+    expect(select).not.toHaveBeenCalled();
+    expect(setModel).not.toHaveBeenCalled();
+    expect(await emit(handlers, "input", { text: "/skill:b-save" }, ctx)).toEqual({ action: "continue" });
+    expect(select).toHaveBeenCalledWith(expect.objectContaining({ stage: "save" }));
   });
 
   it("keeps the first snapshot across two mapped commands before agent_end", async () => {

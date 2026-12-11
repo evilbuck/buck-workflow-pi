@@ -18,27 +18,39 @@ Create a GitHub pull request from the current feature branch with a well-crafted
 
 ## Invocation
 
+Plain `/b-pr` never pushes, with or without the Pi/OMP extension. It requires
+the exact local HEAD to be published under the same branch name on GitHub
+`origin`. Pi/OMP's deterministic extension can publish only with `--push`;
+the portable skill does not execute a push, even if passed that flag.
+
+The base defaults to `origin`'s repository. To target an upstream, set
+`GH_REPO=OWNER/REPO` or select a single default Git remote with `gh repo
+set-default`. `GH_REPO` wins when set. GitHub must identify the chosen upstream
+as the fork's parent or source before preflight fetches or rebases.
+
 ```
-/b-pr              # resolve base (cached or detect), rebase, gather, create — no confirm gate
+/b-pr              # resolve base, rebase, gather, verify published HEAD, create
 /b-pr --base main  # override the cached base (re-caches 'main')
-/b-pr --no-cache   # ignore the cached base; re-prompt for the target
+/b-pr --no-cache   # ignore the cached base and show candidates for a fresh selection
 /b-pr --draft      # create as draft PR
-/b-pr --dry-run    # show what would be created; does NOT rebase or create
+/b-pr --dry-run    # preview with local refs only: no fetch, cache write, rebase, push, or gh
+/b-pr --model <provider/id> # override the extension's conflict-resolution and description model
+/b-pr --push       # extension only: publish to origin first; a rebase may require a lease
 ```
 
 ## Procedure
 
 ### Phase 1: Resolve the Base Branch
 
-Run the preflight with no `--base`. It resolves the base in priority order: `--base` flag → **cached base** → candidate detection.
+Run the preflight, forwarding any explicit `--base <branch>`, `--no-cache`, and `--dry-run`. It resolves the base in priority order: `--base` flag → **cached base** → candidate detection.
 
 ```bash
-bun skills/b-pr/scripts/pr-preflight.ts
+bun skills/b-pr/scripts/pr-preflight.ts  # append the preflight options supplied by the user
 ```
 
 Branch on the output's `base_source`:
 
-- **`"cache"`** (output has `chosen_base`): a prior run remembered the pick in `.git/b-pr-base`. **Use it directly — do not re-ask.** This single run validated, rebased, and gathered — interpret its exit code per Phase 2 (on exit 0, proceed to Phase 3).
+- **`"cache"`** (output has `chosen_base`): a prior run remembered the pick for this base repository. **Use it directly — do not re-ask.** This run validated, rebased, and gathered — interpret its exit code per Phase 2 (on exit 0, proceed to Phase 3).
 - **`"candidates"`** (output has only `base_candidates`, no `chosen_base`): cache miss. Present the candidates and ask the user **once**:
 
   ```
@@ -50,24 +62,25 @@ Branch on the output's `base_source`:
   Which is the target base for this PR?
   ```
 
-  The user may type a branch not in the list. Re-run with their pick — the script validates it and **writes it to the cache** on success, so later runs skip this prompt:
+  The user may type a branch not in the list. Re-run with their pick and preserve the original invocation options. The script validates the base and caches it unless previewing:
 
   ```bash
   bun skills/b-pr/scripts/pr-preflight.ts --base <pick>
+  # Keep --dry-run on this and every subsequent preflight call when supplied.
   ```
 
   Then interpret that run's exit code per Phase 2.
 
-**The cache is the source of truth for "don't re-ask".** Override: `--base <name>` (re-caches) or `--no-cache` (re-prompt once). Clear it: `rm $(git rev-parse --git-dir)/b-pr-base`.
+Override the local base cache with `--base <name>` or ignore it with `--no-cache`. The origin cache is `.git/b-pr-base`; a configured upstream has a separate cache.
 
 ### Phase 2: Rebase + Gather
 
-Whenever the script runs with a resolved base (cache hit, or a `--base` re-run), it fetches origin (`git fetch --prune`) and — if the branch is behind the base — **rebases automatically** (`git rebase --autostash origin/<base>`). Dirty tracked files are stashed for the rebase and restored after; you do not need to clean the tree first. Act on the exit code:
+Outside preview, preflight verifies the GitHub target, fetches the selected base remote, and **rebases automatically** if behind. It never substitutes the fork's base or a local branch for the selected repository's branch. Dirty tracked files are stashed and restored. Preview reads only local refs and configuration; it does not contact GitHub or touch the base cache. Act on the exit code:
 
 | Exit | Meaning | Action |
 |---|---|---|
 | 0 | up to date, or clean rebase done | parse JSON, proceed to Phase 3 |
-| 1 | error (not a repo, gh unauth'd, rebase already in progress, hook failure) | surface `error` from the JSON (also on stderr), stop |
+| 1 | error (not a repo, unverified GitHub target, fetch/rebase failure) | surface the safe `error` from the JSON, stop |
 | 2 | behind, but `--dry-run` was passed | report, stop |
 | 3 | **rebase conflict** | resolve (below), then re-run this phase |
 
@@ -81,7 +94,7 @@ Whenever the script runs with a resolved base (cache hit, or a `--base` re-run),
 
 **Never `git rebase --skip` a real conflict** — that drops work. If a conflict is genuinely unresolvable, stop and report it.
 
-**Exit 0:** the JSON has `commits[]`, `implementation_files[]`, `context_files[]`, `context_artifacts[]`, `diff_stat`. Proceed to Phase 3.
+**Exit 0:** the JSON has `commits[]`, `implementation_files[]`, `context_files[]`, `context_artifacts[]`, `diff_stat`. With `--dry-run`, report them and stop; otherwise proceed to Phase 3.
 
 ### Phase 3: Description Synthesis
 
@@ -149,7 +162,21 @@ Return ONLY the polished markdown description. No preamble, no explanation.
 
 ### Phase 5: Create the PR
 
-There is **no confirmation gate**: the base was resolved in Phase 1 and the branch is rebased and up to date after Phase 2, so create directly. Log the shape once for the record, then create:
+Immediately before creating, verify the exact `head_sha` in the GitHub API of
+the origin head repository, independently of Git transport.
+
+```sh
+bun skills/b-pr/scripts/pr-publication.ts "$base" "$branch" "$head_sha" "$base_repo" "$head_repo"
+```
+
+Set `base`, `branch`, and `head_sha` from `chosen_base`, `current_branch`, and
+`head_sha`; set `base_repo` and `head_repo` from `pr_target.repo` and
+`pr_target.headRepo`. On failure, stop. When the API reports a missing or stale
+branch, tell the operator to publish the intended commit and retry. Do not push
+for them, even after a rebase.
+
+Use the returned `repo` and `head` verbatim (`owner:branch` for a verified
+fork-to-upstream PR). Log the shape once:
 
 ```
 Creating PR:
@@ -161,19 +188,28 @@ Creating PR:
 
 **Body**: write the description to a temp file and pass via `--body-file` to avoid shell quoting:
 
-```bash
-cat > /tmp/pr-body.md << 'PR_BODY_EOF'
-<description markdown>
-PR_BODY_EOF
-
-gh pr create --base <base> --title "<title>" --body-file /tmp/pr-body.md [--draft]
+```sh
+if ! pr_url=$(GH_PROMPT_DISABLED=1 gh pr create --repo "$repo" --head "$head" --base "$base" --title "$title" --body-file "$body_file" 2>/dev/null); then
+  printf '%s\n' 'gh pr create failed. Check authentication, repository access, and whether a PR already exists.' >&2
+  exit 1
+fi
+if ! printf '%s\n' "$pr_url" | awk -v prefix="https://$repo/pull/" '
+  NR == 1 && index(tolower($0), prefix) == 1 && substr($0, length(prefix) + 1) ~ /^[0-9]+$/ { valid = 1 }
+  END { exit !(NR == 1 && valid) }'; then
+  printf '%s\n' 'gh did not return a verified PR URL. Check whether the PR exists before retrying.' >&2
+  exit 1
+fi
+printf '%s\n' "$pr_url"
 ```
 
-If `--dry-run` was specified, **stop before** `gh pr create` and report what would have been created.
+Set `body_file` to the temporary description path. Add `--draft` only when
+requested. Never omit `--head` or `--repo`: `gh` must not try to push or fork.
 
-**If `gh pr create` fails**, surface the error. Common issues:
+If `--dry-run` was specified, stop after local preflight. Never pass `--dry-run` to `gh pr create`; it can still push.
+
+**If `gh pr create` fails**, report the safe diagnostic, not raw subprocess output. Common issues:
 - No commits between base and head → branch already merged or empty
-- Push required → `git push -u origin <branch>` first
+- Publication required → report the missing/mismatched ref; the operator handles publication
 - Auth issue → `gh auth login`
 
 ### Phase 6: Report
@@ -191,15 +227,15 @@ After successful creation, report:
 
 ## Behavior Rules
 
-- **The base branch is resolved once, then cached.** First run detects candidates and asks the user; the pick is written to `.git/b-pr-base` and reused without asking. Override with `--base <name>` (re-caches) or `--no-cache` (re-prompt once).
+- **The base branch is resolved once per base repository, then cached.** First run detects candidates and asks the user. Override with `--base <name>` or refresh the choice with `--no-cache`.
 - **There is no PR-creation confirmation gate.** The base is resolved in Phase 1 and the branch is rebased + current after Phase 2; Phase 5 creates directly. `--dry-run` is the preview escape hatch.
 - **The script rebases automatically** with `--autostash`. Do not hand the user `git fetch && git rebase` or ask them to stash first — the preflight does both. Only exit 3 (conflict) needs you.
 - **Resolve rebase conflicts yourself, in full.** Never `git rebase --skip` to dodge one. Loop resolve → `git add` → `git rebase --continue` until `Successfully rebased`, then re-run the preflight.
-- **Never auto-push.** If the branch hasn't been pushed, tell the user to push first.
+- **Never auto-push.** The portable procedure always requires publication first. Only the deterministic extension can publish with explicit `--push`; it lease-force-updates only after rebasing.
 - **Never create a PR against a protected branch** the user did not choose. The first-run prompt is the confirmation; cached bases were confirmed on first use.
 - **Do not pad the description.** A short, accurate description beats a long one full of filler.
 - **The script is the source of truth** for branch names, commit counts, and the `implementation_files[]` / `context_files[]` split. Do not re-derive these from memory, and do not move `.context/**` files into "Files Changed".
-- **`--dry-run` never creates or rebases anything.** It reports what would be created and stops.
+- **`--dry-run` uses only local refs**, even with `--push`.
 
 ## `.context/**` Is Research, Not Implementation
 

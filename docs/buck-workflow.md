@@ -12,7 +12,7 @@ The second principle is **make material decisions visible**. Routine, reversible
 - **Subject Folders**: Group related work (research, plans, specs) by topic and date
 - **Cross-References**: Link artifacts so agents can cold-start with full context
 - **Prompt/Command Mirrors**: Pi reads `prompts/`; OMP reads the one-to-one `commands/` symlink mirror. Every slash-command body lives in `prompts/`; `scripts/commands-mirror.test.ts` rejects physical exceptions and undeclared extras. See [docs/extension-loading.md](extension-loading.md#the-commands-vs-prompts-discrepancy)
-- **Composed Runtime Extension**: One manifest entry (`extensions/index.ts`) wires named Buck model routing, `/buck-models`, TPS tracking, deterministic commands (`/b-save`, `/b-pr-improved`, `/b-commit-improved`), the local `/code-review` iteration loop, an opt-in plan-artifact bridge, and native `workflow_state` over the configured storage adapter (phased plans execute stage-by-stage via `/b-phase` + `/b-build`, or one run via `/b-full-orchestration`).
+- **Composed Runtime Extension**: The Pi and OMP entrypoints share the wiring in `extensions/index.ts`: named Buck model routing, `/buck-models`, TPS tracking, deterministic commands (`/b-save`, `/b-pr`, `/b-commit`), the local `/code-review` iteration loop, an opt-in plan-artifact bridge, and native `workflow_state` over the configured storage adapter.
 - **b-prefix Discoverability**: Type `/b-` to find Buck workflow prompt commands in Pi or OMP
 
 ### Durable workflow storage
@@ -63,11 +63,11 @@ source of truth for command bodies and mirrors only the registration surface:
 | Prompt-backed workflow entrypoints | Prompt templates | Slash commands | `prompts/*.md`; one matching `commands/*.md` symlink per prompt |
 | Reusable helper capabilities | Skills | Skills | `skills/*/SKILL.md` |
 | Runtime hooks | Extension | Extension | `extensions/index.ts` |
-| `/b-save` | Prompt template | Slash command symlink | `prompts/b-save.md`; `commands/b-save.md`; `skills/b-save/SKILL.md` (+ optional OMP retain) |
+| `/b-save` | Extension command → prompt fallback | Extension command → command-file fallback | `extensions/b-save/`; `prompts/b-save.md`; `skills/b-save/SKILL.md` |
 | `/b-docs` | Prompt template | Slash command symlink | `prompts/b-docs.md`; `commands/b-docs.md`; `skills/b-docs/SKILL.md` |
 | `/b-howto` | Prompt template | Slash command symlink | `prompts/b-howto.md`; `commands/b-howto.md`; `skills/b-howto/SKILL.md` |
 | `/b-recap` | Prompt template | Slash command symlink | `prompts/b-recap.md`; `commands/b-recap.md`; `skills/b-recap/SKILL.md` (read-only session + branch-delta recap) |
-| `/b-commit` | Prompt template | Slash command | `prompts/b-commit.md`; `commands/b-commit.md`; `skills/git-commit/SKILL.md` |
+| `/b-commit` | Extension command → prompt fallback | Extension command → command-file fallback | `extensions/b-commit-improved/`; `prompts/b-commit.md`; `skills/git-commit/SKILL.md` |
 | `fix-pr` (skill-only) | Skill | Skill | `skills/fix-pr/SKILL.md` — no `prompts/`/`commands/` wrapper; invoke `/skill:fix-pr` |
 | `b-proof-of-done` (skill-only) | Skill | Skill | `skills/b-proof-of-done/SKILL.md` — no `prompts/`/`commands/` wrapper; model-invoked before calling any task done |
 | `/b-diagnose` | Prompt template | Slash command symlink | `prompts/b-diagnose.md`; `commands/b-diagnose.md`; `skills/b-diagnose/SKILL.md` |
@@ -78,8 +78,7 @@ source of truth for command bodies and mirrors only the registration surface:
 | `/b-wizard` | Prompt template | Slash command symlink | `prompts/b-wizard.md`; `commands/b-wizard.md`; `skills/b-wizard/SKILL.md` + `template.sh` |
 | `/b-init-tracker` | Prompt template | Slash command symlink | `prompts/b-init-tracker.md`; `commands/b-init-tracker.md`; `skills/b-init-tracker/SKILL.md` |
 | `/b-triage` | Prompt template | Slash command symlink | `prompts/b-triage.md`; `commands/b-triage.md`; `skills/b-triage/SKILL.md` |
-| `/b-pr` | Prompt template + Skill | Slash command | `prompts/b-pr.md`; `commands/b-pr.md` (symlink); `skills/b-pr/SKILL.md` |
-| `/b-pr-improved` | Prompt template + extension command | Slash command symlink + extension command | `prompts/b-pr-improved.md`; `commands/b-pr-improved.md`; `extensions/b-pr-improved/`; falls back to `skills/b-pr/` |
+| `/b-pr` | Extension command → prompt fallback | Extension command → command-file fallback | `extensions/b-pr-improved/`; `prompts/b-pr.md`; `skills/b-pr/SKILL.md` |
 | `/b-pr-review-2-issues` | Prompt template + Skill | Slash command | `prompts/b-pr-review-2-issues.md`; `commands/b-pr-review-2-issues.md` (symlink); `skills/b-pr-review-2-issues/SKILL.md` |
 | `/b-eval-upstream-prs` | Prompt template + Skill | Slash command symlink | `prompts/b-eval-upstream-prs.md`; `commands/b-eval-upstream-prs.md`; `skills/b-eval-upstream-prs/SKILL.md` |
 | `b-issue-create` (skill-only) | Skill | Skill | `skills/b-issue-create/SKILL.md` — no `prompts/`/`commands/` wrapper |
@@ -91,8 +90,6 @@ source of truth for command bodies and mirrors only the registration surface:
 | `/buck-models` | Extension command | Slash command (extension) | `extensions/buck-models/` — create, edit, and activate named Buck model profiles |
 | `b-grill` (skill-only) | Skill | Skill | `skills/b-grill/SKILL.md` — unified grill skill with `user`/`auto` modes |
 | `/b-fix-rebase-conflict` | Prompt template + Skill | Slash command symlink | `prompts/b-fix-rebase-conflict.md`; `commands/b-fix-rebase-conflict.md`; `skills/b-fix-rebase-conflict/SKILL.md` |
-| `/b-commit-improved` | Prompt template + extension command | Slash command symlink + extension command | `prompts/b-commit-improved.md`; `commands/b-commit-improved.md`; `extensions/b-commit-improved/`; falls back to `skills/git-commit/` |
-| `/b-save-improved` | Prompt template + extension command | Slash command symlink + extension command | `prompts/b-save-improved.md`; `commands/b-save-improved.md`; `extensions/b-save/`; falls back to `skills/b-save/` |
 | `/git-cleanup` | Prompt template + Skill | Slash command symlink | `prompts/git-cleanup.md`; `commands/git-cleanup.md`; `skills/git-cleanup/SKILL.md` — proven-landed clean locals are deleted; everything else is asked |
 | `/code-review` | Prompt template + Skill + extension command | Slash command symlink + extension command | Portable release-PR workflow: `prompts/code-review.md` + `skills/code-review/`; wired local iteration: `extensions/code-review-iteration/` |
 | `/code-review-universal` | Prompt template + Skill | Slash command symlink | `prompts/code-review-universal.md`; `commands/code-review-universal.md`; `skills/code-review-universal/` |
@@ -103,17 +100,25 @@ Practical translation rules:
 - Use a **prompt template** when the main job is to expand a workflow prompt.
 - Mirror each prompt into **`commands/`** with a symlink when it must be visible as an OMP slash command.
 - Use a **skill** when the behavior is reusable helper logic, not the primary workflow entrypoint.
-- Use an **extension** only for runtime behavior that cannot be expressed as prompts or skills. Currently wired via `extensions/index.ts`: named Buck model routing and `/buck-models`, TPS tracking, `/b-pr-improved`, `/b-commit-improved`, `/b-save-improved`, the local `/code-review` iteration loop, the opt-in plan-artifact `turn_end` hook, and native `workflow_state`. `sql_memory` is not registered.
+- Use an **extension** only for runtime behavior that cannot be expressed as prompts or skills. See [Runtime Extension Scope](#runtime-extension-scope) for the wired commands and hooks.
 
 **Important:** `package.json` wires only `extensions/index.ts`, but that entry composes several subsystems — see [Runtime Extension Scope](#runtime-extension-scope). The obsolete `b-grill-auto`, grill dialog, and tmux status extension modules were removed; auto grilling is `/skill:b-grill --mode auto`. See `docs/extension-loading.md` for the loading truth table.
 
 ---
+
+Plain `/b-pr` verifies the exact published `origin` head through the GitHub API. A `GH_REPO` override or `gh repo set-default` can select a verified upstream; preflight uses that repository's base, not the fork's. Pi/OMP's `--push` opts into publication to a verified origin transport (lease-protected replacement only after a rebase). The portable skill leaves publication to the operator. `/b-pr --dry-run` uses local refs only, even with `--push`.
 
 ## b-flow — Removed
 
 XState `/b-flow` was unwired 2026-06-01 and deleted 2026-09-20. The lesson stands: uninvoked extension orchestration is dead weight. Phased plans execute stage-by-stage with `/b-phase` + `/b-build` (one composed run: `/b-full-orchestration`); there is no background supervisor. `b-plan` recommends `omp_execution`; `b-phase` writes it on new phase files. Historical internals: git history under `extensions/b-flow/`; deprecation record `.context/2026-06-01.deprecate-b-flow/`.
 
 ---
+
+## Orchestration: choose by work shape
+
+- [`/b-full-orchestration`](#b-full-orchestration--subagent-supervisor) drives one Buck subject through stages in order. Each phase is a run through commit.
+- [`/b-graph`](#b-graph--task-as-a-graph-of-bounded-nodes) runs a dependency graph with parallel nodes, evidence-gated edges, and node-level retries.
+- [`/skill:b-auto-fix`](#skillb-auto-fix--issue-auto-fix-pipeline) wraps research → plan → build → review for one ready issue; it is not a general orchestrator.
 
 ## /b-full-orchestration — Subagent supervisor
 
@@ -460,7 +465,7 @@ flowchart TD
 | [**b-full-orchestration**](#b-full-orchestration--subagent-supervisor) | Prompt template + Skill | `/b-full-orchestration` | `prompts/b-full-orchestration.md` + `skills/b-full-orchestration/SKILL.md` | Drive the current subject from its current stage through `b-commit`; each phase is one run |
 | [**b-build**](#3-build-phase) | Prompt template | `/b-build` | `prompts/b-build.md` | Standard implementation routed through the active Buck model profile |
 | [**b-graph**](#b-graph--task-as-a-graph-of-bounded-nodes) | Prompt template + Skill | `/b-graph` | `prompts/b-graph.md` + `skills/b-graph/SKILL.md` | Run a task as a graph of bounded, verifiable nodes — parallel dispatch, evidence gates, node-level retries, resumable artifacts |
-| [**b-commit**](#b-commit--final-commit) | Prompt template | `/b-commit` | `prompts/b-commit.md` + `skills/git-commit/SKILL.md` | Final commit — backed by `git-commit` skill |
+| [**b-commit**](#b-commit--final-commit) | Extension command + prompt fallback | `/b-commit` | `prompts/b-commit.md` + `skills/git-commit/SKILL.md` | Conventional Commit from staged changes |
 | [**b-build-hard**](#b-build-hard--complexrisky-implementation) | Prompt template | `/b-build-hard` | `prompts/b-build-hard.md` | Complex, ambiguous, or risky implementation |
 | [**b-iterate**](#b-iterate--quick-follow-up-fixes) | Prompt template | `/b-iterate` | `prompts/b-iterate.md` | Quick fixes, polish, review-loop edits |
 | [**b-refactor**](#b-refactor--one-accidental-complexity-fix) | Prompt template + Skill | `/b-refactor` | `prompts/b-refactor.md` + `skills/b-refactor/SKILL.md` | One accidental-complexity fix, behavior preserved, one PR |
@@ -477,14 +482,14 @@ flowchart TD
 | [**b-docs**](#b-docs--living-documentation-sync) | Prompt template + Skill | `/b-docs` | `prompts/b-docs.md` + `skills/b-docs/SKILL.md` | Update living docs (CONTEXT.md, ADRs, conventions) when b-review flags impact |
 | [**b-howto**](#b-howto--how-to-guides) | Prompt template + Skill | `/b-howto` | `prompts/b-howto.md` + `skills/b-howto/SKILL.md` | Diátaxis how-to guides in `docs/howto/` when b-review flags how-to impact |
 | [**b-recap**](#b-recap--session-recap) | Prompt template + Skill | `/b-recap` | `prompts/b-recap.md` + `skills/b-recap/SKILL.md` | Read-only recap of the session plus commits since branch base and staged/unstaged/untracked work (<500 words) |
-| [**b-save**](#b-save--session-recordkeeping) | Prompt template + Skill | `/b-save` | `prompts/b-save.md` + `skills/b-save/SKILL.md` | Write session memory, stitch cross-references, update backlog/spec state; optional OMP retain + optional non-OMP memory-skill re-index |
+| [**b-save**](#b-save--session-recordkeeping) | Extension command + prompt fallback | `/b-save` | `prompts/b-save.md` + `skills/b-save/SKILL.md` | Record session state through the configured adapter |
 | [**b-memory-import**](#b-memory-import--hindsight-backfill) | Skill + Bun script | `/skill:b-memory-import` | `skills/b-memory-import/` | One-shot/backfill `.context/memory` → Hindsight retain (not every `/b-save`) |
 | [**b-arch-qa**](#b-arch-qa--architecture-qa-session) | Skill | `/skill:b-arch-qa` | `skills/b-arch-qa/SKILL.md` | Live architecture/codebase Q&A that builds a durable discussion doc (skill-only) |
 | [**b-blueprint**](#b-blueprint--architecture-blueprint) | Skill | `/skill:b-blueprint` | `skills/b-blueprint/SKILL.md` | Single-page HTML architecture blueprint from plans/phases/brainstorms (skill-only) |
 | [**b-grill**](#b-grill--unified-grilling) | Skill | `/skill:b-grill` | `skills/b-grill/SKILL.md` | Unified grilling — `user` mode interviews the user, `auto` mode grills another model via RPC (skill-only) |
 | [**b-backlog**](#b-backlog--backlog-item-capture) | Skill | `/skill:b-backlog` | `skills/b-backlog/SKILL.md` | Delegate backlog-item authoring + `todo.md` registration to a subagent (skill-only) |
 | [**b-fix-rebase-conflict**](#b-fix-rebase-conflict--semantic-conflict-resolution) | Prompt template + Skill | `/b-fix-rebase-conflict` | `prompts/b-fix-rebase-conflict.md` + `skills/b-fix-rebase-conflict/SKILL.md` | Resolve large rebase/merge conflicts via semantic merge over commit messages, diffs, `.context/` artifacts |
-| [**b-pr**](#b-pr--pull-request-creation) | Prompt template + Skill | `/b-pr` | `prompts/b-pr.md` + `skills/b-pr/SKILL.md` | Create a GitHub PR from the current feature branch — base-branch resolution, rebase, diff-generated description, `gh` create |
+| [**b-pr**](#b-pr--pull-request-creation) | Extension command + prompt fallback | `/b-pr` | `prompts/b-pr.md` + `skills/b-pr/SKILL.md` | Base resolution, rebase, diff-generated description, GitHub PR creation |
 | [**b-pr-review-2-issues**](#b-pr-review-2-issues--pr-comments-to-plan) | Prompt template + Skill | `/b-pr-review-2-issues` | `prompts/b-pr-review-2-issues.md` + `skills/b-pr-review-2-issues/SKILL.md` | Ingest PR review comments → classify, group by theme, produce a plan artifact (no issues created) |
 | [**b-issue-create**](#b-issue-create--plan-to-github-issue) | Skill | `/skill:b-issue-create` | `skills/b-issue-create/SKILL.md` | Turn the active plan/spec/research context into an AFK-ready GitHub issue (skill-only) |
 | [**b-auto-fix**](#b-auto-fix--issue-autofix-pipeline) | Skill | `/skill:b-auto-fix` | `skills/b-auto-fix/SKILL.md` | Auto-fix a `ready-for-agent` GitHub issue via b-research → b-plan → b-build → b-review (skill-only) |
@@ -494,9 +499,9 @@ flowchart TD
 | [**adversarial-review**](#adversarial-review--prove-it-fails-pr-review) | Prompt template + Skill | `/adversarial-review` | `prompts/adversarial-review.md` + `skills/adversarial-review/` | Prove-it-fails review of one PR. Asks post vs local. Post mode inlines exact diff lines and submits one atomic review |
 | [**skill-explainer**](#skill-explainer--skill-walkthrough-reports) | Skill | `/skill:skill-explainer` | `skills/skill-explainer/SKILL.md` | Explain a skill/command and produce a visual HTML report of its flow and effects (skill-only) |
 | [**git-cleanup**](#git-cleanup--landed-git-cleanup) | Prompt template + Skill | `/git-cleanup` | `prompts/git-cleanup.md` + `commands/git-cleanup.md` + `skills/git-cleanup/SKILL.md` | Delete proven-landed clean local branches and worktrees; everything else is asked |
-| [**Runtime extension commands**](#deterministic-extension-commands) | Extension commands | `/buck-models` `/code-review` `/b-pr-improved` `/b-commit-improved` `/b-save` | `extensions/{buck-models,code-review-iteration,b-pr-improved,b-commit-improved,b-save}/` | Wired via `extensions/index.ts`; `/buck-models` manages stage profiles and `/code-review` runs local review/fix passes  |
+| [**Runtime extension commands**](#deterministic-extension-commands) | Extension commands | `/buck-models` `/code-review` `/b-pr` `/b-commit` `/b-save` | `extensions/{buck-models,code-review-iteration,b-pr-improved,b-commit-improved,b-save}/` | Shared Pi/OMP command wiring |
 
-**Implementation note:** this package exposes prompt-backed slash commands from one source: `prompts/*.md`, mirrored one-to-one by `commands/*.md` symlinks and enforced by `scripts/commands-mirror.test.ts` (see [docs/extension-loading.md](extension-loading.md#the-commands-vs-prompts-discrepancy)). The wired extension (`extensions/index.ts`) registers `/buck-models`, local `/code-review`, `/b-pr-improved`, `/b-commit-improved`, and `/b-save`, plus the opt-in plan-artifact `turn_end` hook; it does not register `/b-save-improved`, `/b-commit`, `/b-mode`, `/b-flow`, or `/b-next`. `prompts/b-save-improved.md` is only a prompt alias for `skills/b-save/SKILL.md`. See [Runtime Extension Scope](#runtime-extension-scope).
+**Implementation note:** `prompts/*.md` is mirrored one-to-one by `commands/*.md` symlinks, enforced by `scripts/commands-mirror.test.ts`. The three deterministic commands above take precedence over their corresponding fallback prompts; see [Runtime Extension Scope](#runtime-extension-scope).
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**
 
@@ -519,10 +524,10 @@ Its default export composes every wired subsystem:
    host model when resolution cannot produce a candidate.
 2. **TPS tracker** — Token-per-second generation metrics
    (`extensions/tps-tracker.ts`).
-3. **`/b-pr-improved`** — Deterministic, code-driven PR creation
-   (`extensions/b-pr-improved/`); code-driven counterpart to `/b-pr`.
-4. **`/b-commit-improved`** — Deterministic Conventional Commits
-   (`extensions/b-commit-improved/`); counterpart to `/b-commit`.
+3. **`/b-pr`** — Deterministic PR creation (`extensions/b-pr-improved/`),
+   with the portable `b-pr` skill as fallback.
+4. **`/b-commit`** — Deterministic Conventional Commits
+   (`extensions/b-commit-improved/`), with the portable `git-commit` skill as fallback.
 5. **`/b-save`** — Deterministic session checkpoint: snapshot,
    scribe + auditor + goal model roles, journaled apply (`extensions/b-save/`);
    portable fallback in `skills/b-save/` (`save-preflight.ts` + `save-apply.ts`).
@@ -551,7 +556,6 @@ The following older subsystems are **not** wired by the package manifest:
 
 | Subsystem | Current state |
 |---|---|
-| `/b-save` extension command | Wired as `/b-save` from `extensions/b-save/`. `prompts/b-save-improved.md` is a prompt alias, not a second command. |
 | `/b-mode` and plan-mode write guards | Removed from the wired extension |
 | `/b-flow` / `/b-next` orchestration | Removed 2026-09-20 |
 | `b-grill-auto` extension command and skill | Removed 2026-09-21; auto grilling is `/skill:b-grill --mode auto` |
@@ -1633,7 +1637,7 @@ Git inspect lives in `skills/b-recap/SKILL.md` (exact command block, one scout).
 
 **Purpose**: Checkpoint session state and record completed work through the configured workflow adapter. Mirror only exact revisions proven published into harness LTM when supported.
 
-**Pi/OMP primitive**: Prompt command + skill (`prompts/b-save.md`, `commands/b-save.md`, `skills/b-save/SKILL.md`)
+**Pi/OMP primitive**: The deterministic extension (`extensions/b-save/`) takes precedence; `prompts/b-save.md` / `commands/b-save.md` loads `skills/b-save/SKILL.md` otherwise.
 
 In a SQL save stage (SQL memory configured), the save child writes reusable memory and metadata to the selected workflow adapter (`repo-files` in current file mode). A required receipt verifies exact project, branch, worktree, run, attempt, revision IDs, and completed metadata duties before commit. Local receipt exports and child prose cannot replace selected-store readback. Late teardown noise does not invalidate verified durable proof.
 
@@ -1723,7 +1727,7 @@ Credentials: CLI → `HINDSIGHT_*` env → `~/.omp/agent/config.yml` `hindsight.
 
 **Purpose**: Create a Conventional Commits message from staged changes and commit immediately. The final Buck workflow step after `/b-save` has recorded durable context.
 
-**Pi/OMP primitive**: Prompt command (`prompts/b-commit.md` in Pi, `commands/b-commit.md` symlink in OMP), backed by `skills/git-commit/SKILL.md`.
+**Pi/OMP primitive**: The deterministic extension (`extensions/b-commit-improved/`) takes precedence; `prompts/b-commit.md` / `commands/b-commit.md` loads `skills/git-commit/SKILL.md` otherwise.
 
 **Usage**:
 ```
@@ -1745,7 +1749,7 @@ Credentials: CLI → `HINDSIGHT_*` env → `~/.omp/agent/config.yml` `hindsight.
 
 **Out-of-plan findings** (new scope beyond the plan) do not iterate — close accepted work (`/b-save` → `/b-commit`), then start a separate `/b-plan` → `/b-build` cycle. `/b-iterate` is for in-plan defects only.
 
-**Safety**: Protected branches (main, master, develop) are guarded — use `force` only for hotfixes.
+**Safety**: Protected branches (`main`, `master`, `dev`, `develop`) require explicit `force` (the only positional argument) or `--force` (flag).
 
 ---
 
@@ -1755,17 +1759,19 @@ Credentials: CLI → `HINDSIGHT_*` env → `~/.omp/agent/config.yml` `hindsight.
 
 **Purpose**: Create a GitHub pull request from the current feature branch, with a two-part description — human-scannable impact summary plus agent-actionable technical detail.
 
-**Pi/OMP primitive**: Prompt command + skill (`prompts/b-pr.md`, `commands/b-pr.md` symlink, `skills/b-pr/SKILL.md` + `scripts/pr-preflight.ts`).
+**Pi/OMP primitive**: The deterministic extension (`extensions/b-pr-improved/`) takes precedence; `prompts/b-pr.md` / `commands/b-pr.md` loads `skills/b-pr/SKILL.md` otherwise.
+
+**First use**: [Create a pull request with `/b-pr`](howto/create-pull-request.md).
 
 **Behavior**:
-1. Runs the preflight script to detect base-branch candidates and asks which to target
+1. Uses the cached base or `--base <branch>`. On a cache miss the extension prints a retry preserving your flags; the portable skill prompts for the choice.
 2. Auto-rebases against the chosen base, resolving conflicts in line
 3. Generates the description from the implementation diff — `.context/**` artifacts are treated as the *research that informed the work*, never as part of the PR
-4. Optional parallel-subagent polish, then `gh pr create` with no confirmation gate
+4. Checks the exact local HEAD through the GitHub API for `origin`, then passes the verified base repository and explicit head to `gh` (`owner:branch` when targeting upstream). Only the extension's `--push` may publish first; a lease can replace a divergent head only after a rebase. The portable skill optionally polishes the description but never pushes.
 
 **When to use**: after `/b-commit`, when the branch is ready for review.
 
-**Deterministic variant**: `/b-pr-improved` (extension command) runs the same flow as a code path when the extension is loaded.
+**Options**: `--base <branch>`, `--no-cache`, `--draft`, `--dry-run`, `--model <provider/id>`, and `--push` (extension only). `--dry-run` reads local refs without fetching, writing the cache, rebasing, pushing, or running `gh`, even with `--push`.
 
 ---
 
@@ -1773,17 +1779,15 @@ Credentials: CLI → `HINDSIGHT_*` env → `~/.omp/agent/config.yml` `hindsight.
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**
 
-Five slash commands are backed by **code, not only prompt-following**, when `extensions/index.ts` is loaded. The `*-improved` commands report live progress via `extensions/extension-activity.ts` and have a prompt/skill fallback where listed. `/buck-models` has no skill fallback; `/code-review` falls back to the distinct portable release-PR workflow.
+Five commands are backed by runtime code when the Pi/OMP extension is loaded. `/buck-models` has no skill fallback; `/code-review` falls back to the distinct portable release-PR workflow.
 
 | Command | Backing | What it does | Skill fallback |
 |---|---|---|---|
 | `/buck-models` | `extensions/buck-models/` | Creates, edits, and activates named Buck model profiles in project or user-global scope | — |
 | `/code-review` | `extensions/code-review-iteration/` | Bounded local Reviewer → optional Fixer → fresh-Reviewer loop | `prompts/code-review.md` + `skills/code-review/` (release-PR workflow) |
-| `/b-commit-improved` | `extensions/b-commit-improved/` | Reads `draft-commit.md` (or drafts via the model), commits in line, cleans up the draft, verifies. Flags: `--force`, `--no-draft`, `--dry-run`, `--model` | `skills/git-commit/` |
-| `/b-save` | `extensions/b-save/` | Deterministic session-record checkpoint: snapshot → scribe + auditor + goal model roles → journaled apply. Portable script fallback: `save-preflight.ts` + `save-apply.ts`. `prompts/b-save-improved.md` loads the same skill and is not a separate extension command. | `skills/b-save/` |
-| `/b-pr-improved` | `extensions/b-pr-improved/` | Deterministic PR creation: preflight, base resolution, rebase with bounded model-assisted conflict resolution, `gh pr create` | `skills/b-pr/` |
-
-**Relationship to the prompt commands**: the improved variants trade the model's judgment for determinism and progress visibility. `/b-commit`, `/b-save`, and `/b-pr` remain the portable paths. `/code-review` is name-overloaded deliberately: portable prompt/skill means release-PR review; the wired Pi/OMP command means local review/fix iteration.
+| `/b-commit` | `extensions/b-commit-improved/` | Reads or drafts a Conventional Commit, commits, cleans up the draft, and verifies. Options: `force` / `--force`, `--no-draft`, `--dry-run`, `--model <provider/id>` | `skills/git-commit/` |
+| `/b-save` | `extensions/b-save/` | Checkpoint: snapshot → scribe + auditor + goal model roles → journaled apply | `skills/b-save/` |
+| `/b-pr` | `extensions/b-pr-improved/` | Resolves the base, rebases, verifies the exact published head, and creates the PR. Publication is opt-in via `--push`. | `skills/b-pr/` |
 
 ---
 
@@ -2005,8 +2009,8 @@ Registered commands (runtime code paths; fallback behavior is named where one ex
 
 | Command | Backing extension | Purpose |
 |---|---|---|
-| `/b-pr-improved` | `extensions/b-pr-improved/` | Deterministic PR creation — code-driven counterpart to `/b-pr` |
-| `/b-commit-improved` | `extensions/b-commit-improved/` | Deterministic Conventional Commit from `draft-commit.md` or model draft |
+| `/b-pr` | `extensions/b-pr-improved/` | Deterministic PR creation |
+| `/b-commit` | `extensions/b-commit-improved/` | Deterministic Conventional Commit from `draft-commit.md` or model draft |
 | `/b-save` | `extensions/b-save/` | Deterministic session checkpoint (snapshot + scribe/auditor/goal + journaled apply) |
 | `/buck-models` | `extensions/buck-models/` | Create, edit, and activate named Buck model profiles |
 | `/code-review` | `extensions/code-review-iteration/` | Bounded local Reviewer → optional Fixer → fresh-Reviewer loop |
@@ -2063,8 +2067,6 @@ the host model. See [Named Buck model profiles](#named-buck-model-profiles).
 
 ### What is no longer extension-owned
 
-- `/b-save` is the wired checkpoint command (`extensions/b-save/`). `prompts/b-save.md` and `prompts/b-save-improved.md` load `skills/b-save/SKILL.md` when the extension is not running the command. There is no `/b-save-improved` extension command.
-- `/b-commit` is a prompt wrapping the `git-commit` skill (the deterministic variant is `/b-commit-improved`).
 - There is no wired `/b-mode` command or plan-mode write guard.
 - `/b-flow` / `/b-next` were removed.
 - Session-state injection and idle warnings are not part of the current
@@ -2109,7 +2111,7 @@ These paths were used in the OpenCode deployment (managed via chezmoi):
 /b-explore or /b-research → /b-plan → /b-blueprint → /b-build → /b-review → /b-docs → /b-save → /b-commit → /b-pr
 ```
 
-(`/b-pr` is optional — run it when the branch is ready for review. Deterministic variants: `/b-save-improved`, `/b-commit-improved`, `/b-pr-improved`.)
+`/b-pr` is optional — run it when the branch is ready for review.
 
 ### New Work (with brainstorming)
 
@@ -2240,9 +2242,9 @@ Type `/b-` in Pi or OMP to see Buck workflow commands. Primary workflow catalog,
 **Runtime extension commands** (wired via `extensions/index.ts`; Pi/OMP only)
 - `/buck-models` — create, edit, and activate named Buck model profiles
 - `/code-review` — bounded local Reviewer → optional Fixer → fresh-Reviewer loop
-- `/b-commit-improved` — code-driven Conventional Commit (`extensions/b-commit-improved/`, falls back to `skills/git-commit/`)
+- `/b-commit` — code-driven Conventional Commit (`extensions/b-commit-improved/`, falls back to `skills/git-commit/`)
 - `/b-save` — code-driven session checkpoint (`extensions/b-save/`, falls back to `skills/b-save/`)
-- `/b-pr-improved` — code-driven PR creation
+- `/b-pr` — code-driven PR creation (`extensions/b-pr-improved/`, falls back to `skills/b-pr/`)
 
 
 **Prompt-backed slash commands:** every `commands/*.md` entry is a symlink to the matching `prompts/*.md`; Pi and OMP share the same prompt bodies.

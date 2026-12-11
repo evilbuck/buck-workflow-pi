@@ -4,11 +4,14 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Publication from "../../../skills/b-pr/scripts/pr-publication.js";
 
-const captured: { calls: Array<[string, unknown?]>; handle: object | null; prompts: string[] } = {
-  calls: [],
-  handle: null,
-  prompts: [],
+const captured = {
+  calls: [] as Array<[string, unknown?]>,
+  handle: null as object | null,
+  prompts: [] as string[],
+  modelOverrides: [] as Array<string | undefined>,
+  argvByBin: new Map<string, string[]>(),
 };
 
 vi.mock("../../extension-activity.js", async () => {
@@ -39,8 +42,9 @@ vi.mock("../../omp-models.js", async () => {
   const actual = await vi.importActual<typeof import("../../omp-models.js")>("../../omp-models.js");
   return {
     ...actual,
-    runOmpModelSession: async (opts: { onActivity?: (e: unknown) => void; prompt?: string } = {}) => {
+    runOmpModelSession: async (opts: { onActivity?: (e: unknown) => void; prompt?: string; modelOverride?: string } = {}) => {
       if (opts.prompt) captured.prompts.push(opts.prompt);
+      captured.modelOverrides.push(opts.modelOverride);
       const bridge = opts.onActivity;
       if (bridge) {
         bridge({ kind: "text", delta: "delta" });
@@ -50,18 +54,30 @@ vi.mock("../../omp-models.js", async () => {
   };
 });
 
+vi.mock("../../../skills/b-pr/scripts/pr-publication.js", async (load) => ({
+  ...(await load<typeof Publication>()),
+  observePublication: async () => "fixture-head",
+  requireLocalHead: async () => {},
+}));
+
 vi.mock("../../subprocess.js", () => ({
-  execFileCaptured: async () => ({
-    code: 0,
-    stdout: JSON.stringify({
-      chosen_base: "main",
-      current_branch: "feature/x",
-      commits: [{ subject: "feat: add feature", author: "t" }],
-      staged_files: ["feature.txt"],
-      diff: "diff content",
-    }),
-    stderr: "",
-  }),
+  execFileCaptured: async (bin: string, args: string[]) => {
+    captured.argvByBin.set(bin, args);
+    if (bin === "gh") return { code: 0, stdout: "https://github.com/fixture/repo/pull/1", stderr: "" };
+    return {
+      code: 0,
+      stdout: JSON.stringify({
+        chosen_base: "main",
+        current_branch: "feature/x",
+        head_sha: "fixture-head",
+        pr_target: { repo: "github.com/fixture/repo", headRepo: "github.com/fixture/repo", remote: "origin" },
+        commits: [{ subject: "feat: add feature", author: "t" }],
+        staged_files: ["feature.txt"],
+        diff: "diff content",
+      }),
+      stderr: "",
+    };
+  },
 }));
 
 function makeRepo(): string {
@@ -88,11 +104,13 @@ function makeRepo(): string {
   return dir;
 }
 
-describe("b-pr-improved drafting", () => {
+describe("b-pr drafting", () => {
   beforeEach(() => {
     captured.calls = [];
     captured.handle = null;
     captured.prompts = [];
+    captured.modelOverrides = [];
+    captured.argvByBin.clear();
   });
 
   it("exercises preflight + Synthesizing + Creating phases; fires ingest events", async () => {
@@ -107,9 +125,9 @@ describe("b-pr-improved drafting", () => {
         registerTool: vi.fn(),
       } as unknown as Parameters<typeof wire>[0];
       wire(api);
-      const handler = commands.get("b-pr-improved")?.handler;
+      const handler = commands.get("b-pr")?.handler;
       if (!handler) throw new Error("not registered");
-      await handler("", {
+      await handler("--base main --no-cache --draft --model provider/pr-test", {
         cwd: dir,
         ui: { notify: () => {}, setStatus: () => {}, setWidget: () => {} },
       });
@@ -117,6 +135,11 @@ describe("b-pr-improved drafting", () => {
       expect(phases).toContain("preflight…");
       expect(phases).toContain("Synthesizing PR description…");
       expect(phases).toContain("Creating PR with gh…");
+      expect(captured.argvByBin.get("bun")?.slice(1)).toEqual(["--base", "main", "--no-cache"]);
+      expect(captured.argvByBin.get("gh")).toEqual(expect.arrayContaining([
+        "create", "--draft", "--base", "main", "--head", "feature/x", "--repo", "github.com/fixture/repo",
+      ]));
+      expect(captured.modelOverrides).toEqual(["provider/pr-test"]);
       // The mocked runOmpModelSession fired a text_delta event through
       // onActivity, which the runner normalized and forwarded to activity.ingest.
       expect(captured.calls.filter((c) => c[0] === "ingest").length).toBeGreaterThan(0);

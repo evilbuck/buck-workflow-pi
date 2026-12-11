@@ -104,8 +104,7 @@ ln -s ../prompts/b-newcommand.md commands/b-newcommand.md
 
 **Mirror contract (healed 2026-09-18):** every `commands/*.md` entry is a symlink to `../prompts/<name>.md`; there are no physical-file exceptions.
 
-- **Diverged twins** (formerly `b-pr.md`, `b-pr-review-2-issues.md`, `b-commit-improved.md`, `b-save-improved.md`): the thin skill-loader stub body won and now lives in `prompts/` — the full duplicate prompt bodies had gone stale against their `SKILL.md` counterparts, and the `*-improved` stubs document the extension-vs-skill fallback path that matters on both runtimes.
-- **OMP-only commands** (formerly `b-pr-improved.md`): its body moved verbatim into `prompts/`, so Pi registers it as a slash command too. Retired aliases and opt-in utilities left `prompts/` on 2026-12-11 (opt-in utilities moved under `extras/`).
+The wired Pi/OMP handlers take precedence for `/b-commit`, `/b-pr`, and `/b-save`. Each name has one fallback prompt that loads its portable skill when the handler is absent.
 
 Drift is now mechanically prevented: `scripts/commands-mirror.test.ts` (part of `npm test`) derives the expected mirror from `prompts/` and fails on any missing symlink, physical twin, or undeclared extra.
 
@@ -124,8 +123,8 @@ buck-workflow-pi/
     plan-artifact.ts        # (wired) opt-in plan-mode → .context/ bridge (turn_end hook)
     extension-activity.ts   # (wired, library) shared live-activity progress helper
     subprocess.ts           # (library) shared subprocess helpers
-    b-pr-improved/          # (wired) deterministic /b-pr-improved command
-    b-commit-improved/      # (wired) deterministic /b-commit-improved command
+    b-pr-improved/          # (wired) deterministic /b-pr command
+    b-commit-improved/      # (wired) deterministic /b-commit command
     b-save/                 # (wired) deterministic /b-save command
     code-review-iteration/   # (wired) local Reviewer → Fixer → fresh-Reviewer /code-review loop
     token-attribution/      # (wired) project/branch token ledger + /tokens report
@@ -142,7 +141,7 @@ buck-workflow-pi/
     b-plan.md
     b-save.md               # thin loader for canonical skills/b-save/SKILL.md
     b-commit.md             # b-commit prompt (git-commit skill wrapper)
-    ... (42 prompt files total)
+    ...
   commands/                 # symlink mirror so OMP discovers slash commands
     b-build.md    -> ../prompts/b-build.md
     b-save.md     -> ../prompts/b-save.md
@@ -158,17 +157,17 @@ OMP loads `extensions/index.ts`; Pi loads `extensions/pi-entry.ts`. Both use the
 
 1. **Named Buck model routing** (`interactive-model-switch.ts`, `omp-models.ts`) — resolves the active `buckModels` profile stage for mapped interactive Buck commands, picks an available configured id via Jev (uniform random on no answer), applies the stage thinking level, restores on `agent_end`, and refuses instead of using the host model. `/buck-models` (`buck-models/`) edits the profiles.
 2. **TPS tracker** (`tps-tracker.ts`) — Token-per-second tracking during model generation.
-3. **`/b-pr-improved`** (`b-pr-improved/`) — deterministic, code-driven PR creation.
-4. **`/b-commit-improved`** (`b-commit-improved/`) — deterministic Conventional Commit.
-5. **`/b-save`** (`b-save/`) — deterministic session checkpoint (snapshot → scribe/auditor/goal → journaled apply). `prompts/b-save-improved.md` is a prompt alias for the same skill, not a second registered command.
+3. **`/b-pr`** (`b-pr-improved/`) — deterministic PR creation from an exact published `origin` head; only `--push` opts into publication. See [Create a pull request with `/b-pr`](howto/create-pull-request.md).
+4. **`/b-commit`** (`b-commit-improved/`) — deterministic Conventional Commit.
+5. **`/b-save`** (`b-save/`) — deterministic session checkpoint (snapshot → scribe/auditor/goal → journaled apply).
 6. **Plan-artifact bridge** (`plan-artifact.ts`) — opt-in (`buckPlanArtifact.enabled` / `BUCK_PLAN_ARTIFACT=1`) `turn_end` hook that persists an exited OMP plan-mode plan into the `.context/` subject-folder convention.
 7. **`/code-review` local iteration** (`code-review-iteration/`) — bounded local Reviewer → optional Fixer → fresh-Reviewer passes. Reviewer work runs in disposable detached worktrees; reproduction commands cross the `review_exec` allowlist boundary; pass artifacts are immutable under the Git common directory. This runtime command is distinct from the portable release-PR review prompt/skill with the same name.
 8. **Token attribution** (`token-attribution/`) — records assistant and current-session nested usage in a plugin-owned `~/.omp/stats.db` table, keyed by Git origin/common directory plus branch, and exposes estimated project totals through `/tokens` (or `/token-use` on command collision). It never modifies OMP-owned stats tables. See `docs/oh-my-pi.md` and `docs/howto/inspect-project-token-use.md`.
 9. **Workflow state** (`workflow-state/`) — registers native `workflow_state` on every load. `sql-memory/` `wire()` does not register `sql_memory` and does not load `pg` at registration. Administration is the shared CLI `migrate` operation.
 
-`extension-activity.ts` (live progress UI) and `subprocess.ts` are shared libraries used by the deterministic commands and review loop. `/b-pr-improved`, `/b-commit-improved`, and `/b-save` fall back to their skill counterparts when the extension is not loaded. Phased plans execute stage-by-stage (`/b-phase` + `/b-build`, or one composed `/b-full-orchestration` run); there is no background supervisor. The shared prompt sources under `prompts/` document these behaviors.
+`extension-activity.ts` (live progress UI) and `subprocess.ts` are shared runtime libraries. `/b-pr`, `/b-commit`, and `/b-save` fall back to their prompt/skill counterparts when the extension is not loaded. For orchestration, use `/b-full-orchestration` for a linear subject or `/b-graph` for parallel dependency-ordered work. `/skill:b-auto-fix` wraps the pipeline for a single issue. No extension hosts a background workflow supervisor.
 
-The retired loop supervisor, b-mode, b-restrict, plan mode write guard, b-flow, the auto-grill extension command, the session state machine, and tmux status were unwired or removed. Auto grilling is `/skill:b-grill --mode auto`. `/b-save` is registered by `extensions/b-save/index.ts`. `skills/b-save/SKILL.md` is the canonical procedure for the prompt loaders and for runs outside that extension. There is no `extensions/b-save-improved/` directory.
+The retired loop supervisor, b-mode, b-restrict, plan mode write guard, b-flow, the auto-grill extension command, the session state machine, and tmux status were unwired or removed. Auto grilling is `/skill:b-grill --mode auto`.
 
 
 ## Sub-directory auto-discovery in OMP

@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import { wire as wireTpsTracker } from "./tps-tracker.js";
-import { wire as wireBprImproved } from "./b-pr-improved/index.js";
-import { wire as wireBCommitImproved } from "./b-commit-improved/index.js";
+import { wire as wireBPr } from "./b-pr-improved/index.js";
+import { wire as wireBCommit } from "./b-commit-improved/index.js";
 import { wire as wirePlanArtifact } from "./plan-artifact.js";
 import { wire as wireBSave } from "./b-save/index.js";
 import { wire as wireCodeReviewIteration } from "./code-review-iteration/index.js";
@@ -20,8 +20,8 @@ export default function (pi: ExtensionAPI) {
 export function wireExtensions(pi: ExtensionAPI, loadPickerTui?: LoadPickerTui): void {
   wireTpsTracker(pi);
   wireTokenAttribution(pi);
-  wireBprImproved(pi);
-  wireBCommitImproved(pi);
+  wireBPr(pi);
+  wireBCommit(pi);
   wirePlanArtifact(pi);
   // --- b-save: deterministic session-record checkpoint ---
   wireBSave(pi);

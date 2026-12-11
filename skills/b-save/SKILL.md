@@ -20,7 +20,7 @@ Record the current session's work into durable `.context/` artifacts through the
 
 `skills/b-save/SKILL.md` is the single canonical `/b-save` procedure.
 - Under Pi/OMP with the extension loaded, `/b-save` runs the deterministic state-machine engine in `extensions/b-save/index.ts` (snapshot, bounded scribe/auditor/goal roles, journaled apply, effects), which writes strictly under `.context/`. After apply, every durable write op is also retained into the configured workflow adapter (`store_retain` effect; a retention failure fails the run as `failed_apply`). The on-disk `.context/` copy is the editable projection/export — the store holds the canonical revision. Patch deletes stay local-only (store removals are lifecycle/correction concerns) and are reported in the effect detail; `--no-retain` only skips the native (LTM) mirror, never the store retain.
-- `prompts/b-save.md` and `prompts/b-save-improved.md` (mirrored in `commands/`) load this canonical skill when running without the extension or on other harnesses.
+- `prompts/b-save.md` (mirrored in `commands/`) loads this skill when the extension is not running the command.
 - `skills/b-save/scripts/save-preflight.ts` and `skills/b-save/scripts/save-apply.ts` provide the deterministic preflight and apply plumbing for cross-platform script execution and SQL save attempts (also contained to `.context/`). `save-apply.ts` loads `extensions/sql-save.ts` by walking up from the script file to the repository root. The same file under `plugins/buck-workflow/skills/b-save/scripts/` resolves that module in a full checkout. A fixed `../../../extensions` import does not, because three levels up from the plugin copy is `plugins/buck-workflow/`, not the repo root. The Codex bundle does not vendor Pi/OMP extensions; outside a checkout that contains `extensions/sql-save.ts`, the script fails with that missing-module error.
 - Responsibility 13 (Project Changelog) updates the project's changelog outside `.context/` and runs in the agent-driven procedure (including post-apply when `save-apply.ts` is used).
 
@@ -151,7 +151,7 @@ Run `/b-save` before `/b-commit` so that memory, changelog, and draft-commit art
 
 ## Related
 
-- `prompts/b-save.md`, `prompts/b-save-improved.md` — thin slash-command loaders for this canonical skill
+- `prompts/b-save.md` — portable slash-command loader for this skill
 - `extensions/b-save/index.ts` — deterministic Pi/OMP runtime engine for `/b-save`
 - `skills/b-save/scripts/save-preflight.ts`, `skills/b-save/scripts/save-apply.ts` — deterministic preflight and apply scripts
 - `skills/b-memory-import/SKILL.md` — bulk `.context/memory` → Hindsight import

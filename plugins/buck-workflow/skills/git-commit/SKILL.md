@@ -9,17 +9,17 @@ Durable Buck artifacts are addressed through `workflow_state` or `bun skills/_sh
 
 Create a Conventional Commits message from staged changes and commit immediately. Works standalone or as part of the Buck workflow (reads `draft-commit.md` if present).
 
-Buck workflow invokes this skill through `/b-commit` (the workflow-facing slash command) or `/b-commit-improved` (the deterministic extension-backed path in `extensions/b-commit-improved/index.ts`, which uses `skills/git-commit/scripts/commit-preflight.ts`). The skill name remains `git-commit` because it is the generic, reusable implementation.
+`/b-commit` runs the deterministic extension when loaded on Pi/OMP. Its portable prompt and the Codex/Antigravity `b-commit` wrapper load this skill otherwise.
 
 ## Inputs
 
 - Staged changes only. Do not infer work from unstaged or untracked files.
 - Utilize any staged memory or spec files in `.context/memory/` or `.context/specs/` as guidance, but verify the work was done.
 - Additional user context (if provided).
-- **`force` / `--force`** — if present in arguments (e.g. `/b-commit force`, `/b-commit-improved --force`), override the protected-branch restriction and allow committing directly to `main`, `master`, `dev`, or `develop`. Use deliberately — this exists for hotfixes and emergencies.
+- **`force` / `--force`** — explicitly override the protected-branch guard for `main`, `master`, `dev`, or `develop` (e.g. `/b-commit force` or `/b-commit --force`). Bare `force` must be the only positional argument after parsing options. Neither prose nor an option value (e.g. `--model force`) authorizes an override.
 - **`--no-draft`** — skip reading a draft; force inline drafting from the staged diff.
 - **`--dry-run`** — preview only; never mutate git history. If a message was drafted from the model, write `draft-commit.md` so the user can re-run; leave any pre-existing draft untouched.
-- **`--model <provider/id>`** — override the default model when running via `/b-commit-improved`.
+- **`--model <provider/id>`** — override the drafting model in the Pi/OMP extension.
 
 ## Safety Rules
 
@@ -36,13 +36,13 @@ Buck workflow invokes this skill through `/b-commit` (the workflow-facing slash 
 - Exit `3`: nothing staged.
 - Exit `1`: git error (not a repo, detached HEAD).
 
-Under Pi/OMP with `extensions/b-commit-improved/index.ts` loaded, `/b-commit-improved` orchestrates this preflight, model drafting, commit, draft cleanup, and verification in code. For `/b-commit` or cross-platform usage without the extension, follow the procedure below.
+The extension orchestrates preflight, model drafting, commit, cleanup, and verification in code. When this skill handles the invocation, follow the procedure below.
 
 ## Procedure
 
 1. **Check for draft commit message** (unless `--no-draft` is passed):
 
-   Run `bun skills/git-commit/scripts/commit-preflight.ts` (or find the active subject folder — the most recently modified `.context/YYYY-MM-DD.*/` directory):
+   Run `bun skills/git-commit/scripts/commit-preflight.ts`, passing `--force` for an explicit override and forwarding `--no-draft` and `--dry-run` when supplied. If the script is unavailable and `--no-draft` was not passed, find the active subject folder (the most recently modified `.context/YYYY-MM-DD.*/` directory):
    ```bash
    ls -dt .context/????-??-??.*/ 2>/dev/null | head -1
    ```

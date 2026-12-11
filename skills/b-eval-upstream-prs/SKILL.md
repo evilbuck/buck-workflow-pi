@@ -287,12 +287,11 @@ contract exists.
 
 | Skill | Relationship |
 |---|---|
-| `b-pr` | Opens a PR from this fork's branches (write side; this skill is local-only) |
+| `b-pr` | Opens a PR from an already-published branch in this fork (`--push` opts into publication in Pi/OMP); upstream evaluation stays local |
 | `b-pr-review-2-issues` | Ingests PR *review comments* into a plan; this skill evaluates the PR itself |
 | `b-build` / `b-iterate` | Implements the work this skill recommends |
 | `b-review` | Reviews changes after they're built |
 | `b-plan` | Generic planning; this skill is a specialized form for upstream PR triage |
-| `b-pr-improved` | Open + push PRs from this fork (post-adoption) |
 | `fix-pr` | Validates and acts on review feedback (write side) |
 
 ## Subject folder resolution

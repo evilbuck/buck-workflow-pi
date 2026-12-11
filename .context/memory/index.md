@@ -1,3 +1,7 @@
+- 2026-12-11 — [Workflow reorganization Phase 2: unify checkpoint commands](workflow-reorg-phase-2-2026-12-11.md) — `completed`
+
+  - 2026-12-11 | `workflow-reorg-phase-2-2026-12-11.md` | domains: [tooling, testing] | topics: [workflow-reorg, checkpoint-commands, pr-publication, multi-harness] | status: completed
+
 - 2026-12-11 — [Workflow reorganization Phase 1: prune dead weight and move extras](workflow-reorg-phase-1-2026-12-11.md) — `completed`
 
   - 2026-12-11 | `workflow-reorg-phase-1-2026-12-11.md` | domains: [tooling, testing] | topics: [workflow-reorg, skill-pruning, extras, bun-coverage] | status: completed

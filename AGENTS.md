@@ -106,11 +106,11 @@ Buck workflow commands follow a discoverable `/b-` prefix. The completion sequen
 /b-build → /b-review → /b-iterate (if in-plan issues) → /b-docs (if doc impact) → /b-save → /b-commit
 ```
 
-`/b-full-orchestration` is a standalone supervisor. It starts at the current stage of a plan, a phased plan, or current context, and steps that work through `b-commit` with subagents. Each phase is one run.
+Choose `/b-full-orchestration` for a linear Buck subject through `b-commit` (one run per phase), or `/b-graph` for a dependency graph of parallel, evidence-gated work. `/skill:b-auto-fix` wraps the build/review pipeline for one ready issue; it is not a general orchestrator.
 
 **Out-of-plan review findings** (issues beyond the plan's scope) do **not** iterate — they spawn a separate `/b-plan` → `/b-build` cycle, after the accepted work is closed via `/b-save` → `/b-commit`. `/b-iterate` is reserved for in-plan defects.
 
-`/b-commit` is the final step after durable state has been recorded via `/b-save`. It uses the `git-commit` skill to create a Conventional Commits message and commit.
+Run `/b-save` before `/b-commit` so durable context is recorded. Pi/OMP use the deterministic runtime for `/b-save`, `/b-commit`, and `/b-pr` when loaded; otherwise the commands load `b-save`, `git-commit`, and `b-pr`, respectively.
 `/b-docs` is a conditional step: when `/b-review` flags documentation impact (new conventions, architecture decisions, or domain language), run it to update the project's living docs before `/b-save`. See `skills/b-docs/SKILL.md` for the canonical doc locations.
 `/b-howto` is a conditional step: when `/b-review` flags how-to impact (a new or changed user-facing action with no how-to), run it to write `docs/howto/` before `/b-save`. See `skills/b-howto/SKILL.md`. Distinct from `/b-docs` (how vs why). If both are flagged, run `/b-docs` first — it will load and follow `b-howto`. Either skill may follow the other once in the same session; they do not write each other's files.
 

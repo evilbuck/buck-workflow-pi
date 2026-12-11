@@ -194,7 +194,7 @@ Most agents load both global and project-level files — the project-level one e
 - **Pi `/b-*` commands** → prompt templates in `prompts/` that invoke skills in `skills/`
 - **OMP `/b-*` commands** → symlinks in `commands/` that point to the same prompt templates
 - **Runtime hooks** → `extensions/index.ts` only: model auto-switch for phased plans, token-per-second tracking, deterministic commands, local `/code-review` iteration, and the opt-in plan-artifact bridge
-- **`/b-save`** → wired extension command (`extensions/b-save/`, `pi.registerCommand("b-save")`) with prompt loaders `prompts/b-save.md` and `prompts/b-save-improved.md` both reading `skills/b-save/SKILL.md`. There is no `extensions/b-save-improved/` directory and no `/b-save-improved` extension command. Run it before `/b-commit`.
+- **`/b-save`, `/b-commit`, `/b-pr`** → the extension takes precedence in Pi/OMP. Without it, the same commands load their portable skills. Run `/b-save` before `/b-commit`.
 
 ### Cross-Agent Parallels
 
@@ -267,16 +267,12 @@ When the package extension is loaded (Pi/OMP), four commands use wired runtime i
 
 | Command | Backing | Skill fallback |
 |---------|---------|----------------|
-| `/b-commit-improved` | `extensions/b-commit-improved/` | `git-commit` skill |
-| `/b-save` | `extensions/b-save/` | `b-save` skill (`prompts/b-save-improved.md` is a prompt alias, not a second command) |
-| `/b-pr-improved` | `extensions/b-pr-improved/` | `b-pr` skill |
+| `/b-commit` | `extensions/b-commit-improved/` | `git-commit` skill |
+| `/b-save` | `extensions/b-save/` | `b-save` skill |
+| `/b-pr` | `extensions/b-pr-improved/` | `b-pr` skill |
 | `/code-review` | `extensions/code-review-iteration/` | Portable `code-review` prompt/skill (release-PR workflow) |
 
-### Pure Prompt Commands
-
-| Command | Purpose |
-|---------|---------|
-| `/b-save` | Write `.context/memory` + backlog/index/cross-refs; on OMP, also `retain` session facts when tools exist; non-OMP agents optionally re-index via the configured Memory Search Tool |
+Plain `/b-pr` checks the already-published `origin` head through the GitHub API; it never pushes. It can target a verified upstream configured with `GH_REPO` or `gh repo set-default`. Pi/OMP's `--push` opts into publication; `--push --dry-run` reads local refs only.
 
 ### Skills
 
@@ -322,7 +318,7 @@ When the package extension is loaded (Pi/OMP), four commands use wired runtime i
 | `b-pr` | Create a GitHub PR from the current feature branch — base resolution, auto-rebase, diff-generated description, `gh` create |
 | `b-pr-review-2-issues` | Ingest PR comments → classify → group by theme (user-approved) → plan artifact; never creates issues |
 | `code-review` | Release-candidate PR review — parallel agents over high-risk areas, per-PR handoff files |
-| `git-commit` | Create a Conventional Commits message and commit (`commit-preflight.ts` backs `/b-commit` and `/b-commit-improved`) |
+| `git-commit` | Create a Conventional Commit from staged changes (the `/b-commit` skill fallback) |
 | `b-grill` | Stress-test a plan or design through structured interviewing (`/b-grill-me` runs user mode with `CONTEXT.md`/ADRs enabled by default; pass `--no-docs` to opt out, or `--mode auto` for RPC grilling via `grill.py`) |
 | `code-review-universal` | Universal language-agnostic PR review — severity-tagged feedback, 23 language/framework reference guides (React/Vue/Angular/Rust/TS/Python/Go/etc.), cross-cutting patterns (security, performance, N+1, async), `scripts/pr-analyzer.py` for triaging large diffs, and GitHub PR reviews posted as one atomic review with inline comments (reuses `code-review` plumbing). Writes durable review reports to `.context/` |
 | `adversarial-review` | Prove-it-fails review of one GitHub PR. Asks post vs local. Post mode leaves inline comments on exact diff lines and submits one atomic review. Reuses `code-review` plumbing. Not the constructive `code-review-universal` review |
@@ -337,13 +333,15 @@ When the package extension is loaded (Pi/OMP), four commands use wired runtime i
 One manifest entry (`extensions/index.ts`) composes the wired surface:
 - **Model auto-switch** for phased plans on `/b-build`, `/b-build-hard`, `/b-iterate`, and `/b-review`
 - **Token-per-second tracking** during model generation
-- **Runtime commands**: local `/code-review`, `/b-pr-improved`, `/b-commit-improved`, `/b-save` (see [Extension-Backed Commands](#extension-backed-commands))
+- **Runtime commands**: local `/code-review`, `/b-pr`, `/b-commit`, `/b-save` (see [Extension-Backed Commands](#extension-backed-commands))
 - **Plan-artifact bridge**: opt-in `turn_end` hook that persists an exited OMP plan-mode plan into the `.context/` subject-folder convention
 
 Removed: `/b-mode`, plan-mode write guards, `b-flow`, the `b-grill-auto` extension command and skill, tmux status, and session-state injection. `/b-save` is the wired checkpoint command. Auto grilling is `/skill:b-grill --mode auto`. See [`docs/extension-loading.md`](docs/extension-loading.md) for the package loading truth table.
 
 ## Workflow Overview
 
+
+Buck has two general orchestrators: `/b-full-orchestration` drives one subject through stages in order; `/b-graph` runs dependency-ordered work in parallel where the evidence permits. `/skill:b-auto-fix` is a wrapper for one `ready-for-agent` issue.
 Buck workflow is not a rigid pipeline. You choose which stages to run based on the task at hand:
 
 ### Full Workflow — New Feature
@@ -424,7 +422,7 @@ Artifacts link to each other via frontmatter fields:
 - **Spec** → `plans: [plan-file.md]`, `memory: []`
 - **Memory** → `subject: YYYY-MM-DD.name`, `artifacts: [files...]`
 
-`/b-save` stitches cross-references by executing the prompt/skill instructions directly.
+`/b-save` stitches cross-references through the configured workflow adapter.
 
 ## Requirements
 - An AI coding agent — any supported harness (see [Compatibility](#compatibility))

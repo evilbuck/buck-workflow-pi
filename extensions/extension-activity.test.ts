@@ -93,25 +93,25 @@ describe("createActivity lifecycle", () => {
 	it("renders the phase label with a spinner frame and clears on dispose", () => {
 		const clock = fakeClock();
 		const cap = captureUI();
-		const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock });
+		const activity = createActivity({ ui: cap.ui, command: "b-pr", clock });
 		activity.phase("preflight…");
 		const status = cap.statuses.at(-1);
-		expect(status?.[0]).toBe("b-pr-improved:activity");
+		expect(status?.[0]).toBe("b-pr:activity");
 		expect(status?.[1]).toMatch(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] preflight…$/);
 		clock.tick();
 		const next = cap.statuses.at(-1);
 		expect(next?.[1]).not.toBe(status?.[1]);
 		activity.dispose();
 		const cleared = cap.statuses.at(-1);
-		expect(cleared).toEqual(["b-pr-improved:activity", undefined]);
+		expect(cleared).toEqual(["b-pr:activity", undefined]);
 		const widget = cap.widgets.at(-1);
-		expect(widget?.key).toBe("b-pr-improved:activity-window");
+		expect(widget?.key).toBe("b-pr:activity-window");
 		expect(widget?.lines).toBeUndefined();
 	});
 
 	it("is idempotent on repeated dispose and never throws", () => {
 		const cap = captureUI();
-		const activity = createActivity({ ui: cap.ui, command: "b-commit-improved", clock: fakeClock() });
+		const activity = createActivity({ ui: cap.ui, command: "b-commit", clock: fakeClock() });
 		activity.phase("drafting…");
 		expect(() => {
 			activity.dispose();
@@ -124,13 +124,13 @@ describe("createActivity lifecycle", () => {
 
 	it("clears both status and widget on succeed", () => {
 		const cap = captureUI();
-		const activity = createActivity({ ui: cap.ui, command: "b-save-improved", clock: fakeClock() });
+		const activity = createActivity({ ui: cap.ui, command: "b-save", clock: fakeClock() });
 		activity.phase("apply…");
 		activity.succeed("done");
-		expect(cap.notifies.at(-1)).toEqual(["b-save-improved: done", "info"]);
-		expect(cap.statuses.at(-1)).toEqual(["b-save-improved:activity", undefined]);
+		expect(cap.notifies.at(-1)).toEqual(["b-save: done", "info"]);
+		expect(cap.statuses.at(-1)).toEqual(["b-save:activity", undefined]);
 		const widget = cap.widgets.at(-1);
-		expect(widget?.key).toBe("b-save-improved:activity-window");
+		expect(widget?.key).toBe("b-save:activity-window");
 		expect(widget?.lines).toBeUndefined();
 	});
 
@@ -151,7 +151,7 @@ describe("createActivity model ingestion", () => {
 	it("coalesces adjacent text deltas into the current activity line", () => {
 		const cap = captureUI();
 		const clock = fakeClock();
-		const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock });
+		const activity = createActivity({ ui: cap.ui, command: "b-pr", clock });
 		activity.phase("resolving conflicts…");
 		const events: ActivityEvent[] = [
 			{ kind: "text", delta: "Reading " },
@@ -209,7 +209,7 @@ describe("createActivity model ingestion", () => {
 	it("shows toolStart / toolEnd lines around text deltas without losing them", () => {
 		const cap = captureUI();
 		const clock = fakeClock();
-		const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock });
+		const activity = createActivity({ ui: cap.ui, command: "b-pr", clock });
 		activity.phase("resolving conflicts…");
 		activity.ingest({ kind: "toolStart", tool: "read", target: "src/foo.ts" });
 		activity.ingest({ kind: "text", delta: "fragment-1 fragment-2" });
@@ -226,7 +226,7 @@ describe("createActivity model ingestion", () => {
     const clock = fakeClock();
     const activity = createActivity({
       ui: cap.ui,
-      command: "b-pr-improved",
+      command: "b-pr",
       clock,
       maxActivityLines: 2,
     });
@@ -246,7 +246,7 @@ it("never lets the widget exceed maxActivityLines + 1 (header)", () => {
 		const clock = fakeClock();
 		const activity = createActivity({
 			ui: cap.ui,
-			command: "b-pr-improved",
+			command: "b-pr",
 			clock,
 			maxActivityLines: 3,
 		});
@@ -263,7 +263,7 @@ it("never lets the widget exceed maxActivityLines + 1 (header)", () => {
 	it("ignores ANSI control characters in tool targets and tool messages", () => {
 		const cap = captureUI();
 		const clock = fakeClock();
-		const activity = createActivity({ ui: cap.ui, command: "b-save-improved", clock });
+		const activity = createActivity({ ui: cap.ui, command: "b-save", clock });
 		activity.phase("scribe");
 		activity.ingest({ kind: "toolStart", tool: "read", target: "\x1b[2J/etc/passwd\x1b[H" });
 		activity.ingest({ kind: "text", delta: "\x07\x08hi\r\nthere" });
@@ -277,7 +277,7 @@ it("never lets the widget exceed maxActivityLines + 1 (header)", () => {
 	it("appends tool failure with the message in the activity line", () => {
 		const cap = captureUI();
 		const clock = fakeClock();
-		const activity = createActivity({ ui: cap.ui, command: "b-save-improved", clock });
+		const activity = createActivity({ ui: cap.ui, command: "b-save", clock });
 		activity.phase("apply");
 		activity.ingest({ kind: "toolStart", tool: "bash", target: "git push" });
 		activity.ingest({ kind: "toolEnd", tool: "bash", ok: false, message: "permission denied" });
@@ -290,12 +290,12 @@ it("never lets the widget exceed maxActivityLines + 1 (header)", () => {
 	it("emits the completion line directly through the widget (no throttle wait)", () => {
 		const cap = captureUI();
 		const clock = fakeClock();
-		const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock });
+		const activity = createActivity({ ui: cap.ui, command: "b-pr", clock });
 		activity.phase("finishing");
 		activity.ingest({ kind: "complete", ok: false, message: "aborted" });
 		const widget = cap.widgets.at(-1);
 		const lines = widget?.lines ?? [];
-		expect(lines.some((l) => l.includes("✗ b-pr-improved") && l.includes("aborted"))).toBe(true);
+		expect(lines.some((l) => l.includes("✗ b-pr") && l.includes("aborted"))).toBe(true);
 	});
 });
 
@@ -304,7 +304,7 @@ describe("createActivity feature detection", () => {
 		const notifies: Array<[string, string?]> = [];
 		const activity = createActivity({
 			ui: { notify: (m, l) => notifies.push([m, l]) },
-			command: "b-pr-improved",
+			command: "b-pr",
 			clock: fakeClock(),
 		});
 		expect(() => {
@@ -312,7 +312,7 @@ describe("createActivity feature detection", () => {
 			activity.ingest({ kind: "text", delta: "fragment" });
 			activity.succeed("ok");
 		}).not.toThrow();
-		expect(notifies.at(-1)).toEqual(["b-pr-improved: ok", "info"]);
+		expect(notifies.at(-1)).toEqual(["b-pr: ok", "info"]);
 	});
 
 	it("swallows thrown UI methods", () => {
@@ -327,7 +327,7 @@ describe("createActivity feature detection", () => {
 				throw new Error("boom");
 			},
 		};
-		const activity = createActivity({ ui, command: "b-pr-improved", clock: fakeClock() });
+		const activity = createActivity({ ui, command: "b-pr", clock: fakeClock() });
 		expect(() => {
 			activity.phase("phase-1");
 			activity.ingest({ kind: "text", delta: "x" });
@@ -337,12 +337,12 @@ describe("createActivity feature detection", () => {
 
 	it("uses unique status and widget keys per command", () => {
 		const cap = captureUI();
-		const a = createActivity({ ui: cap.ui, command: "b-pr-improved", clock: fakeClock() });
-		const b = createActivity({ ui: cap.ui, command: "b-commit-improved", clock: fakeClock() });
+		const a = createActivity({ ui: cap.ui, command: "b-pr", clock: fakeClock() });
+		const b = createActivity({ ui: cap.ui, command: "b-commit", clock: fakeClock() });
 		a.phase("a-phase");
 		b.phase("b-phase");
-		expect(cap.statuses.map((s) => s[0])).toContain("b-pr-improved:activity");
-		expect(cap.statuses.map((s) => s[0])).toContain("b-commit-improved:activity");
+		expect(cap.statuses.map((s) => s[0])).toContain("b-pr:activity");
+		expect(cap.statuses.map((s) => s[0])).toContain("b-commit:activity");
 		a.dispose();
 		b.dispose();
 	});
@@ -356,7 +356,7 @@ describe("createActivity retries and completion", () => {
 	it("records retry lines without polluting the text line", () => {
 		const cap = captureUI();
 		const clock = fakeClock();
-		const activity = createActivity({ ui: cap.ui, command: "b-save-improved", clock });
+		const activity = createActivity({ ui: cap.ui, command: "b-save", clock });
 		activity.phase("scribe");
 		activity.ingest({ kind: "text", delta: "drafting " });
 		activity.ingest({ kind: "retry", message: "model returned empty JSON" });
@@ -369,17 +369,17 @@ describe("createActivity retries and completion", () => {
 
 	it("renders a terminal completion line in the widget", () => {
 		const cap = captureUI();
-		const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock: fakeClock() });
+		const activity = createActivity({ ui: cap.ui, command: "b-pr", clock: fakeClock() });
 		activity.phase("finishing");
 		activity.ingest({ kind: "complete", ok: true, message: "PR opened" });
 		const widget = cap.widgets.at(-1);
 		const lines = widget?.lines ?? [];
-		expect(lines.some((l) => l.includes("✓ b-pr-improved: PR opened"))).toBe(true);
+		expect(lines.some((l) => l.includes("✓ b-pr: PR opened"))).toBe(true);
 	});
 
 	it("flushes buffered text deltas into the widget on complete", () => {
 		const cap = captureUI();
-		const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock: fakeClock() });
+		const activity = createActivity({ ui: cap.ui, command: "b-pr", clock: fakeClock() });
 		activity.phase("finishing");
 		// Text arrives, then agent_end lands inside the throttle window before
 		// any tick — the widget render at complete must include the buffered text.
@@ -388,20 +388,20 @@ describe("createActivity retries and completion", () => {
 		const widget = cap.widgets.at(-1);
 		const lines = widget?.lines ?? [];
 		expect(lines.some((l) => l.includes("final streaming words"))).toBe(true);
-		expect(lines.some((l) => l.includes("✓ b-pr-improved: PR opened"))).toBe(true);
+		expect(lines.some((l) => l.includes("✓ b-pr: PR opened"))).toBe(true);
 	});
 
 	it("stops the widget timer in succeed and fail", () => {
 		const cap = captureUI();
 		const okClock = fakeClock();
-		const okActivity = createActivity({ ui: cap.ui, command: "b-commit-improved", clock: okClock });
+		const okActivity = createActivity({ ui: cap.ui, command: "b-commit", clock: okClock });
 		okActivity.phase("committing");
 		okActivity.ingest({ kind: "text", delta: "draft" });
 		okActivity.succeed("done");
 		expect(okClock.pending).toBe(0);
 
 		const badClock = fakeClock();
-		const badActivity = createActivity({ ui: cap.ui, command: "b-commit-improved", clock: badClock });
+		const badActivity = createActivity({ ui: cap.ui, command: "b-commit", clock: badClock });
 		badActivity.phase("committing");
 		badActivity.ingest({ kind: "text", delta: "draft" });
 		badActivity.fail("error");
@@ -418,7 +418,7 @@ describe("createActivity internal branch coverage", () => {
   it("calls the widget timer's disposed-early branch", async () => {
     const clock = fakeClock();
     const cap = captureUI();
-    const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock });
+    const activity = createActivity({ ui: cap.ui, command: "b-pr", clock });
     activity.ingest({ kind: "text", delta: "frag" });
     // The ingest path scheduled a widget-timer. Dispose flips state.disposed
     // before any tick; the next tick observes state.disposed and returns early.
@@ -431,7 +431,7 @@ describe("createActivity internal branch coverage", () => {
   it("clears the widget timer when ingesting after dispose is pending", () => {
     const clock = fakeClock();
     const cap = captureUI();
-    const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock });
+    const activity = createActivity({ ui: cap.ui, command: "b-pr", clock });
     activity.ingest({ kind: "text", delta: "frag" });
     clock.tick(); // drains the widget timer.
     // Now the frame timer is still active. Dispose; clock.tick should not throw.
@@ -443,7 +443,7 @@ describe("createActivity internal branch coverage", () => {
   it("renders a toolStart line with no target when target is omitted", () => {
     const cap = captureUI();
     const clock = fakeClock();
-    const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock });
+    const activity = createActivity({ ui: cap.ui, command: "b-pr", clock });
     activity.ingest({ kind: "toolStart", tool: "bash" });
     clock.tick();
     const widget = cap.widgets.at(-1);
@@ -454,7 +454,7 @@ describe("createActivity internal branch coverage", () => {
   it("renders a toolStart line with a sanitized target", () => {
     const cap = captureUI();
     const clock = fakeClock();
-    const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock });
+    const activity = createActivity({ ui: cap.ui, command: "b-pr", clock });
     activity.ingest({ kind: "toolStart", tool: "read", target: "/etc/passwd" });
     clock.tick();
     const widget = cap.widgets.at(-1);
@@ -465,7 +465,7 @@ describe("createActivity internal branch coverage", () => {
   it("renders a toolEnd success line without a trailing message", () => {
     const cap = captureUI();
     const clock = fakeClock();
-    const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock });
+    const activity = createActivity({ ui: cap.ui, command: "b-pr", clock });
     activity.ingest({ kind: "toolEnd", tool: "read", ok: true });
     clock.tick();
     const widget = cap.widgets.at(-1);
@@ -476,7 +476,7 @@ describe("createActivity internal branch coverage", () => {
   it("renders a retry line", () => {
     const cap = captureUI();
     const clock = fakeClock();
-    const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock });
+    const activity = createActivity({ ui: cap.ui, command: "b-pr", clock });
     activity.ingest({ kind: "retry", message: "429 too many" });
     clock.tick();
     const widget = cap.widgets.at(-1);
@@ -487,11 +487,11 @@ describe("createActivity internal branch coverage", () => {
   it("renders a complete event as a widget line directly (no throttle wait)", () => {
     const cap = captureUI();
     const clock = fakeClock();
-    const activity = createActivity({ ui: cap.ui, command: "b-pr-improved", clock });
+    const activity = createActivity({ ui: cap.ui, command: "b-pr", clock });
     activity.ingest({ kind: "complete", ok: true, message: "PR opened" });
     // Complete path calls renderWidget() directly, not scheduleWidgetRender().
     const widget = cap.widgets.at(-1);
     const lines = widget?.lines ?? [];
-    expect(lines.some((l) => l.includes("✓ b-pr-improved") && l.includes("PR opened"))).toBe(true);
+    expect(lines.some((l) => l.includes("✓ b-pr") && l.includes("PR opened"))).toBe(true);
   });
 });

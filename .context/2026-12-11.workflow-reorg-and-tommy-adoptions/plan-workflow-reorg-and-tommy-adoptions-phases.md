@@ -24,7 +24,7 @@ format: discrete
 | Phase | Status | Difficulty | omp_execution | File |
 |---|---|---|---|---|
 | 1: Prune Dead Weight & Move Extras | completed | medium | none | [phase-1-prune-and-move-extras.md](phase-1-prune-and-move-extras.md) |
-| 2: Unify `-improved` Commands & Orchestrators | pending | medium | none | [phase-2-unify-improved-commands.md](phase-2-unify-improved-commands.md) |
+| 2: Unify `-improved` Commands & Orchestrators | completed | medium | none | [phase-2-unify-improved-commands.md](phase-2-unify-improved-commands.md) |
 | 3: Consolidate Overlapping Skill Clusters | pending | hard | none | [phase-3-consolidate-skill-clusters.md](phase-3-consolidate-skill-clusters.md) |
 | 4: Two-Tier Manifest & Installer `--extras` | pending | medium | none | [phase-4-manifest-and-extras-installer.md](phase-4-manifest-and-extras-installer.md) |
 | 5: Vendor-Neutral Connector Layer | pending | hard | none | [phase-5-vendor-neutral-connectors.md](phase-5-vendor-neutral-connectors.md) |
