@@ -38,6 +38,16 @@ Buck workflow invokes this skill through `/b-commit` (the workflow-facing slash 
 
 Under Pi/OMP with `extensions/b-commit-improved/index.ts` loaded, `/b-commit-improved` orchestrates this preflight, model drafting, commit, draft cleanup, and verification in code. For `/b-commit` or cross-platform usage without the extension, follow the procedure below.
 
+## Scoped orchestration commit
+
+When the caller supplies `Commit scope`, use only the checkpoint's disposable scratch checkout and bypass draft discovery, cleanup, staging, and amend. Verify the target branch is eligible and the scratch checkout is at the expected parent in the recorded mode: detached, or the target-named branch in a separate local scratch repository.
+
+With `--dry-run`, compare `git write-tree` to the checkpoint's expected tree using a temporary copy of the scratch index and a temporary object directory that can read the scratch repository's objects. Return a mismatch or, on a match, preview that tree's diff from the expected parent and the proposed message. Stop before dependency setup, hooks, or commit. Do not consult the live index or a saved draft.
+
+Use the project's documented setup to install any hook dependencies in the scratch checkout before committing. Use the repository's normal hook configuration; do not bypass hooks or run them against the live index. Verify that setup left the prepared tree and tracked working files unchanged, including that `git write-tree` matches the checkpoint. Report a mismatch or missing setup prerequisite before committing. Run normal `git commit` in the scratch checkout with hooks enabled.
+
+Before returning a verified SHA, require the commit to have exactly the expected single parent and tree. Read its final message (`git show -s --format=%B <sha>`) and apply the Safety Rules to the full message, including changes introduced by hooks. On a mismatch, return the scratch SHA and failed check; for a tree mismatch, include the paths changed by hooks. Keep the candidate unpublished for the supervisor's recovery procedure. Do not amend or promote. Standalone calls use the procedure below.
+
 ## Procedure
 
 1. **Check for draft commit message** (unless `--no-draft` is passed):
