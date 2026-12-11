@@ -263,6 +263,6 @@ Verification:
 
 - `b-plan` — create the bounded plan first
 - `b-phase` — split oversized plans before handoff
-- `b-present` / `b-blueprint` — generate presentation artifacts that should be linked in the issue
+- `b-blueprint` — generate a presentation artifact that should be linked in the issue
 - `b-save` — checkpoint broader session state when needed
 - `b-pr` — sibling skill for turning implemented work into a PR rather than an issue

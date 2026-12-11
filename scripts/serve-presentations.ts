@@ -20,7 +20,7 @@ export const DEFAULT_PORT = 4321;
 export const DEFAULT_HOST = "0.0.0.0";
 export const DEFAULT_ROOT = "presentations";
 
-/** Preferred entry files, in order. `b-present` writes index.html; `b-blueprint` writes blueprint.html. */
+/** Preferred entry files, in order. Generated packages write index.html; `b-blueprint` writes blueprint.html. */
 const ENTRY_CANDIDATES = ["index.html", "blueprint.html"];
 
 const MIME: Record<string, string> = {
@@ -185,7 +185,7 @@ function renderRow(item: PresentationEntry): string {
 
 export function renderIndex(items: PresentationEntry[]): string {
   const body = items.length === 0
-    ? '<p class="empty">No presentations yet. Run <code>/b-present</code> or <code>/b-blueprint</code>.</p>'
+    ? '<p class="empty">No presentations yet. Run <code>/b-blueprint</code>.</p>'
     : `<ul>${items.map(renderRow).join("")}</ul>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>

@@ -85,7 +85,7 @@ Do not reopen a settled plan decision without current contradictory evidence. If
 
 Load this file by filename wherever a material-decision contract is needed. Do not copy its schema into a consumer skill; refer to the relevant headings and instantiate the fields in that skill's own artifact or closeout.
 
-- `b-grill`, `b-grill-me`, `b-grill-auto`, and `b-grill-with-docs` produce one closeout section using this schema when triggered. Preserve each skill's existing mode, metadata, and Light Grill behavior.
+- `b-grill`, `b-grill-me`, and `b-grill-auto` produce one closeout section using this schema when triggered. Preserve each skill's existing mode, metadata, and Light Grill behavior.
 - `b-plan` may synthesize the assumption ledger and risk entries when an upstream closeout is absent; low-risk plans retain their existing shape.
 - `b-phase` assigns each deferred or blocking assumption ID to exactly one earliest-capable phase. Blocking validation belongs in that phase's acceptance criteria and dependencies when later work cannot safely proceed.
 - `b-build` hard mode applies the minimal-change sequence and preserves settled decisions absent current contradictory evidence.

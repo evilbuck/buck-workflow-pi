@@ -31,7 +31,7 @@ Write `orchestration.md` beside the plan (the same place `review-*.md` lands) af
 
 ## Dispatch
 
-Use the harness subagent tool (`task` on OMP/Pi). One stage or one run per subagent. `solutionSpace` stays narrow: the named skill is the procedure. Do not impersonate `/buck-loop`, and do not disable a stage skill's own acceptance verification.
+Use the harness subagent tool (`task` on OMP/Pi). One stage or one run per subagent. `solutionSpace` stays narrow: the named skill is the procedure. Do not impersonate a background supervisor, and do not disable a stage skill's own acceptance verification.
 
 Stage brief: use the canonical stage brief in [`references/stage-map.md`](references/stage-map.md) (populated from its stage target resolution table).
 

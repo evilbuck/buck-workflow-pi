@@ -61,7 +61,7 @@ describe("design language: brief is the single source of truth", () => {
 });
 
 describe("design language: skills point at the shared brief", () => {
-  it.each(["skills/b-blueprint/SKILL.md", "skills/b-present/SKILL.md"])(
+  it.each(["skills/b-blueprint/SKILL.md"])(
     "%s names skills/_shared/design-brief.jsonc",
     (rel) => {
       expect(read(rel)).toContain("skills/_shared/design-brief.jsonc");
@@ -142,13 +142,10 @@ describe("render-design-tokens CLI", () => {
     expect(statSync(target).mtimeMs).toBe(mtime);
   });
 
-  it("--write rewrites a stale consumer and leaves a matching sibling untouched", () => {
+  it("--write rewrites a stale consumer and reports the update", () => {
     const root = seedTempRoot();
     const staleRel = CONSUMER_FILES[0];
-    const freshRel = CONSUMER_FILES[1];
     const stalePath = join(root, staleRel);
-    const freshPath = join(root, freshRel);
-    const freshBefore = readFileSync(freshPath, "utf8");
     writeFileSync(stalePath, readFileSync(stalePath, "utf8").replace("--bg:#f7f6f3", "--bg:#000000"));
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     main(["--write"], root);
@@ -156,6 +153,5 @@ describe("render-design-tokens CLI", () => {
     expect(extractGeneratedBlock(readFileSync(stalePath, "utf8"), "design-tokens")).toBe(
       renderTokenBlock(loadDesignBrief(root)),
     );
-    expect(readFileSync(freshPath, "utf8")).toBe(freshBefore);
   });
 });

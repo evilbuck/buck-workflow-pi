@@ -15,6 +15,7 @@ User-facing changes to Buck Workflow. This record starts with changes integrated
 - **Memory access uses one configured adapter across harnesses.** Bootstrap and save guidance use native `workflow_state` or its CLI, with current-branch/published-baseline visibility and no legacy SQL or filesystem fallback. Exact published revisions alone may be mirrored into harness LTM.
 - **Acceptance criteria determine Buck-loop phase completion.** A non-empty `acceptance_criteria` list must be fully checked before a phase counts as complete, even if its status says `completed`. Fully checked phases automatically synchronize `status: completed`, `completed_at`, and phase overview entries. Phases without a non-empty criteria list retain status-based completion.
 - **fix-pr uses native feedback tooling when available.** The skill collects an exhaustive feedback inventory through the registered `fix_pr_feedback` tool, with the portable CLI as fallback. Native `pr://` views support orientation and targeted inspection, but are not evidence of completeness or settlement. Canonical and Codex skill instructions are synchronized.
+- **Retired the Buck-loop runner and superseded skills and commands.** `manage-herdr-panes` and `product-tour` moved to `extras/` and are no longer installed by default.
 
 ### Fixed
 

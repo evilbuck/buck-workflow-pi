@@ -1,1 +1,0 @@
-../prompts/product-tour.md

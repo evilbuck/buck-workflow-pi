@@ -11,7 +11,7 @@ Interview relentlessly about every aspect of a plan or design. Track question co
 
 ## Modes & Flags
 
-### User Mode (Default — `/b-grill-me`, `/b-grill-with-docs`, or `/skill:b-grill --mode user`)
+### User Mode (Default — `/b-grill-me` or `/skill:b-grill --mode user`)
 - Asks questions to the user one at a time
 - User provides answers and makes decisions
 - User steers the conversation
@@ -25,7 +25,7 @@ Interview relentlessly about every aspect of a plan or design. Track question co
 - Tracks model divergence (where the model's answer differed from optimal)
 
 ### Mode & Flag Selection
-- `/b-grill-me`, `/b-grill-with-docs`, or `/skill:b-grill` (or `--mode user`) → user mode with domain-documentation awareness enabled by default
+- `/b-grill-me` or `/skill:b-grill` (or `--mode user`) → user mode with domain-documentation awareness enabled by default
 - `/b-grill-me --no-docs` or `/skill:b-grill --no-docs` → user mode with domain-documentation awareness disabled
 - `/skill:b-grill --mode auto` → auto mode
 

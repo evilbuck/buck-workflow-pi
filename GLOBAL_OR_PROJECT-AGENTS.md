@@ -186,7 +186,7 @@ Links use filenames within same subject folder. Memory links use memory filename
 
 ## Buck Workflow
 
-**Steps:** `b-brainstorm` → `b-research` → `b-plan` → `b-present` → `b-build` → `b-build-hard` → `b-review` → `b-iterate` → `b-docs` → `b-save` → `b-commit`
+**Steps:** `b-brainstorm` → `b-research` → `b-plan` → `b-build` → `b-build-hard` → `b-review` → `b-iterate` → `b-docs` → `b-save` → `b-commit`
 
 **Recommended flows:**
 - New work: `b-research → b-plan → b-build → b-review → b-docs → b-save → b-commit`

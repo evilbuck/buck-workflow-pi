@@ -66,11 +66,11 @@ async function emit(handlers: Map<string, Function[]>, event: string, payload: u
 }
 
 describe("interactive stage table", () => {
-  it("covers every pinned stage except loop-only choice", () => {
+  it("covers every pinned stage except unwired choice and retired present", () => {
     const stages = new Set(Object.values(INTERACTIVE_STAGE_BY_SKILL));
-    expect([...stages].sort()).toEqual(BUCK_STAGE_KEYS.filter((key) => key !== "choice").sort());
+    expect([...stages].sort()).toEqual(BUCK_STAGE_KEYS.filter((key) => key !== "choice" && key !== "present").sort());
     expect(INTERACTIVE_STAGE_BY_SKILL["b-build-hard"]).toBe("build");
-    expect(INTERACTIVE_STAGE_BY_SKILL["b-grill-with-docs"]).toBe("grill");
+    expect(INTERACTIVE_STAGE_BY_SKILL["b-grill-me"]).toBe("grill");
     expect("choice" in INTERACTIVE_STAGE_BY_SKILL).toBe(false);
     expect(INTERACTIVE_STAGE_BY_SKILL["b-save-improved"]).toBeUndefined();
   });
@@ -253,7 +253,6 @@ describe("stageSkillFromSpawnKey", () => {
     expect(stageSkillFromSpawnKey("b-phase")).toEqual({ skill: "b-phase", stage: "phase" });
     expect(stageSkillFromSpawnKey("b-brainstorm")).toEqual({ skill: "b-brainstorm", stage: "brainstorm-plan" });
     expect(stageSkillFromSpawnKey("b-grill")).toEqual({ skill: "b-grill", stage: "grill" });
-    expect(stageSkillFromSpawnKey("b-present")).toEqual({ skill: "b-present", stage: "present" });
   });
 
   it("returns null for non-matching or unrecognized spawnKeys", () => {

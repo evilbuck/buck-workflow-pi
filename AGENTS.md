@@ -73,11 +73,11 @@ For the full rationale and migration details, see `.context/2026-05-12.prompt-to
 ## Project Structure
 
 ```
-skills/          # Canonical portable skills (b-brainstorm, b-research, b-plan, b-build, b-iterate, b-review, b-docs, b-howto, b-save, b-memory-import, b-present, b-phase, fix-pr, git-cleanup, git-commit, b-grill, run-in-idle-pane, …)
-extensions/      # Pi extensions for runtime automation (buck-loop, b-*-improved, …)
+skills/          # Canonical portable skills (b-brainstorm, b-research, b-plan, b-build, b-iterate, b-review, b-docs, b-howto, b-save, b-memory-import, b-phase, fix-pr, git-cleanup, git-commit, b-grill, …); opt-in personal utilities under extras/skills/
+extensions/      # Pi extensions for runtime automation (b-*-improved, buck-models, workflow-state, …)
 prompts/         # Pi prompt templates — thin wrappers that invoke skills (including b-commit wrapping git-commit skill)
 docs/            # Documentation
-presentations/   # Output from b-present
+presentations/   # Output from generated HTML deliverables (b-blueprint)
 ```
 
 ## Setup
@@ -92,14 +92,10 @@ mkdir -p .omp && ln -s ../skills .omp/skills
 
 This makes all project skills load automatically on next OMP start. Pi does not need this — it scans `skills/` directly.
 
-## Available Skills
-
-**Vault-Native LLM Wiki** (`skills/llm-wiki-vault/`): Enables any agent to ingest sources, build interlinked research notes, and maintain the Obsidian knowledge base at `~/Documents/second brain` using the same vault-native LLM Wiki protocol Hermes uses. Agents load it automatically from this project's `skills/` directory. See the skill's Quick Agent Lookup block for invocation keys (`LLM-WIKI`, `INGEST`, `QUERY`, `LINT`, `WIKI-SCHEMA`, etc.).
-
 ## Session memory and SQL mode
 
-- `/b-save` normally writes git-portable `.context/memory` plus backlog/index. In a configured OMP `/buck-loop`, SQL is the source of new reusable memory bodies: save writes a subject-scoped metadata receipt only, not a new Markdown body or index entry. Historical Markdown memories remain readable and are not migrated.
-- Outside that configured loop, SQL-backed portable saving requires a callable `sql_memory` tool; an environment variable alone is not proof of availability. Without the tool, preserve file-based behavior and report shared-store unavailability.
+- `/b-save` normally writes git-portable `.context/memory` plus backlog/index. In a configured SQL memory save (SQL memory backend with a verified store receipt), SQL is the source of new reusable memory bodies: save writes a subject-scoped metadata receipt only, not a new Markdown body or index entry. Historical Markdown memories remain readable and are not migrated.
+- Outside a verified SQL save, SQL-backed portable saving requires a callable `sql_memory` tool; an environment variable alone is not proof of availability. Without the tool, preserve file-based behavior and report shared-store unavailability.
 - `b-memory-import` defaults to scanning only the legacy `.context/memory/` directory. It must not ingest subject-scoped SQL receipts; historical Markdown records are read-only in SQL mode.
 
 # Buck Workflow Steps
@@ -147,8 +143,8 @@ Layer rules:
 Spelling in code and docs is `judgment` / `judge`, matching OMP.
 
 **Memory layers:**
-1. **`.context/memory`** — git-portable historical/session record in file mode. Configured OMP `/buck-loop` SQL saves create no new memory body or index entry; existing Markdown remains readable and unmigrated.
-2. **SQL memory** — configured OMP `/buck-loop` is authoritative for new reusable memory bodies; subject receipts contain metadata only. Outside the loop, require a callable `sql_memory` tool before choosing SQL; an environment variable alone is insufficient. Without the tool, preserve file mode.
+1. **`.context/memory`** — git-portable historical/session record in file mode. Verified SQL saves create no new memory body or index entry; existing Markdown remains readable and unmigrated.
+2. **SQL memory** — a verified SQL save is authoritative for new reusable memory bodies; subject receipts contain metadata only. Otherwise, require a callable `sql_memory` tool before choosing SQL; an environment variable alone is insufficient. Without the tool, preserve file mode.
 3. **Harness LTM (OMP only)** — when `memory.backend` is `hindsight` or `mnemopi`, use `retain` / `recall` / `reflect` (and optional `learn`) when available; do not call Hindsight HTTP from skills except `b-memory-import`.
 4. **Memory skill (non-OMP)** — optional local search/index tool for non-OMP agents.
 
@@ -332,11 +328,11 @@ GitHub Issues on `evilbuck/buck-workflow-pi`, addressed via the `gh` CLI and `is
 - Pass artifacts (`review.json`, `review.md`, `fixer.json`, `fixer.md`, `commands.jsonl`) are immutable on the configured workflow adapter in checkout/run-private scope; `state.json` advances by retained revisions. `<git-common-dir>/code-review-iteration/<branch-key>/<run-id>/` contains optional exports, never resume authority. Await state/evidence/report retention before acknowledging durable success. See `extensions/code-review-iteration/run-state.ts` and `docs/oh-my-pi.md`.
 - Buck-owned memory and save metadata use the configured workflow adapter. `.context/memory/` is the repo-files narrative projection, not a fallback for another adapter. Harness LTM mirrors may contain only knowledge whose exact revision is proven published; unmerged private facts stay withheld.
 - Metadata rewrites preserve the retained artifact's typed kind/subject/logical name, revision CAS and links; filenames do not reclassify existing artifacts. `save-preflight.ts`'s `contextPathOf` mapping is shared with `save-apply.ts`. Non-repo transforms use an in-memory view, not source/provisional narrative copies in `.context/`.
-- Nested `createAgentSession()` work in `/buck-loop` streams through `AgentSession.subscribe()` + `normalizeActivityEvent()` into the stacked activity card. A separate display-only observer carries the selected model and completed assistant usage; unsubscribe before dispose, including prompt failure. `/buck-loop --profile compact|standard|verbose` changes density without restarting work; display-only Jev scores never select a continuation. Other long-running commands keep `createActivity()` and its shared eight-row default. See `docs/buck-loop.md`.
+- Long-running commands stream normalized activity through `createActivity()` and its shared eight-row default (`extensions/extension-activity.ts`); display-only Jev scores never select a continuation. OMP `eval` runners surface their own `phase()`/`log()` milestones.
 - Subject lifecycle in `.context/<subject>/index.md` is owned exclusively by `skills/_shared/scripts/subject-lifecycle.ts`. Callers use `initialize`, `activate`, `close-verified`, `reopen`, or `inspect`; direct lifecycle-field writes are prohibited and checked by `npm run subject-lifecycle:check`. Plan/phase/spec/iterate statuses remain separate artifact contracts.
 - User-facing how-tos live in `docs/howto/`: one action per file, numbered steps ending in **Eat** (the observable success check). Keep procedures out of ADRs and PRDs; link the how-to index instead. Follow the `b-howto` skill format.
-- A `/buck-loop` commit checkpoint stages `.context/` plus the active phase's declared `files:` (exact paths, or directory prefixes that end in `/`). Paths outside that scope still refuse. A save stage succeeds when the SQL receipt verifies; pool teardown does not override that. See `docs/adr/0003-checkpoint-trusts-durable-artifacts.md`.
-- Model-facing durable access is native `workflow_state` or `bun skills/_shared/scripts/workflow-state-cli.ts`. Address artifacts by token or subject/kind/logical name. Do not pass project or visibility scope, construct SQL, or call `sql_memory`. In `/buck-loop`, `SQL_MEMORY_URL` is only the save-mode gate. Migration is CLI-only. See `docs/adr/0004-workflow-state-trusted-access.md`.
+- A commit checkpoint stages `.context/` plus the active phase's declared `files:` (exact paths, or directory prefixes that end in `/`). Paths outside that scope still refuse. A save stage succeeds when the SQL receipt verifies; pool teardown does not override that. See `docs/adr/0003-checkpoint-trusts-durable-artifacts.md`.
+- Model-facing durable access is native `workflow_state` or `bun skills/_shared/scripts/workflow-state-cli.ts`. Address artifacts by token or subject/kind/logical name. Do not pass project or visibility scope, construct SQL, or call `sql_memory`. With SQL memory configured, `SQL_MEMORY_URL` is only the save-mode gate. Migration is CLI-only. See `docs/adr/0004-workflow-state-trusted-access.md`.
 - Publication is a versioned integration view, not a merge flag. Enable it only with the project's full `integration_ref`. Do not treat creation HEAD, branch absence, patch-id, a code revert, or a clean tracked checkout as publication or deletion of knowledge. Squash/rebase stay private until `map-checkpoint` attests the full exact revision set. Cross-branch supersession follows artifact correction ancestry. Recovery exports or rebinds only an explicit `scopeToken`. See `docs/adr/0005-versioned-integration-view.md`.
 - Backend cutover is an offline verified switch, not dual-write and not `SQL_MEMORY_URL` adoption. `doctor` and `migration-*` are operator CLI commands, never model `workflow_state` operations or a storage fallback. Private exports, journals, quarantine, rescue snapshots, and database/WAL/SHM files stay outside Git, `.context/`, and dotfile-manager source trees. See `docs/adr/0006-offline-verified-storage-cutover.md`.
 <!-- END b-docs:conventions -->

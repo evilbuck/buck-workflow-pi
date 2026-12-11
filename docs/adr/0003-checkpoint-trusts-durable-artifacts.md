@@ -12,4 +12,8 @@
 
 - Phase authors must list deliverables in `files:` (a YAML block list, one inline path, or a directory prefix ending in `/`). A missing or unreadable `files:` field grants no staging scope and restores the old refusal.
 - A rename is in scope only when every non-`.context` path in the status row matches. Mixed-scope renames refuse before staging.
-- Operators still resolve out-of-scope dirt themselves. Recovery stays [recover a blocked run](../howto/recover-buck-loop.md); do not bypass the refusal.
+- Operators still resolve out-of-scope dirt themselves. Recovery stays a manual operator step; do not bypass the refusal.
+
+## Status: Partially superseded (2026-12-11)
+
+The checkpoint trust policy described here was scoped to `/buck-loop` save and commit checkpoints, which were retired in the workflow reorg (`2026-12-11.workflow-reorg-and-tommy-adoptions`, Phase 1). No live `/buck-loop` command remains. The underlying decision — checkpoints trust the durable artifact receipt, not process noise — still governs the surviving save/checkpoint paths (`extensions/sql-save.ts`, `b-save`). Decision history retained as-is.

@@ -289,7 +289,7 @@ Follow these links for full context:
 - Read spec's `plans:` array → verify coverage
 
 ## Behavior Rules
-Before reviewing, do not call `sql_memory` or construct SQL. The Buck-loop supervisor already ran project recall and included it in the supervisor directive. Use the directive and the phase file. If the directive says recall failed, that is not an empty result.
+Before reviewing, do not call `sql_memory` or construct SQL. Project recall has already run in the supervising session and its results were included in the directive. Use the directive and the phase file. If the directive says recall failed, that is not an empty result.
 
 - Stay read-only unless writing an iteration artifact.
 - Prioritize correctness over style.

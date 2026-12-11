@@ -12,7 +12,7 @@ The second principle is **make material decisions visible**. Routine, reversible
 - **Subject Folders**: Group related work (research, plans, specs) by topic and date
 - **Cross-References**: Link artifacts so agents can cold-start with full context
 - **Prompt/Command Mirrors**: Pi reads `prompts/`; OMP reads the one-to-one `commands/` symlink mirror. Every slash-command body lives in `prompts/`; `scripts/commands-mirror.test.ts` rejects physical exceptions and undeclared extras. See [docs/extension-loading.md](extension-loading.md#the-commands-vs-prompts-discrepancy)
-- **Composed Runtime Extension**: One manifest entry (`extensions/index.ts`) wires named Buck model routing, `/buck-models`, TPS tracking, deterministic commands (`/b-save`, `/b-pr-improved`, `/b-commit-improved`, `/b-kamal-release`), the local `/code-review` iteration loop, an opt-in plan-artifact bridge, and native `workflow_state` over the configured storage adapter (`extensions/buck-loop/` is unwired; autonomous phased runs in OMP use `/b-loop <subject>` via `eval`).
+- **Composed Runtime Extension**: One manifest entry (`extensions/index.ts`) wires named Buck model routing, `/buck-models`, TPS tracking, deterministic commands (`/b-save`, `/b-pr-improved`, `/b-commit-improved`), the local `/code-review` iteration loop, an opt-in plan-artifact bridge, and native `workflow_state` over the configured storage adapter (phased plans execute stage-by-stage via `/b-phase` + `/b-build`, or one run via `/b-full-orchestration`).
 - **b-prefix Discoverability**: Type `/b-` to find Buck workflow prompt commands in Pi or OMP
 
 ### Durable workflow storage
@@ -75,7 +75,6 @@ source of truth for command bodies and mirrors only the registration surface:
 | `/b-handoff` | Prompt template | Slash command symlink | `prompts/b-handoff.md`; `commands/b-handoff.md`; `skills/b-handoff/SKILL.md` |
 | `writing-for-agents` (skill-only) | Skill | Skill | `skills/writing-for-agents/SKILL.md` — no `prompts/`/`commands/` wrapper; invoke `/skill:writing-for-agents` |
 | `skill-explainer` (skill-only) | Skill | Skill | `skills/skill-explainer/SKILL.md` — no `prompts/`/`commands/` wrapper; invoke by skill name |
-| `anthropic-svn` (skill-only) | Skill | Skill | `skills/anthropic-svn/SKILL.md` — no `prompts/`/`commands/` wrapper; model-invoked on Anthropic models (Opus, Sonnet, Haiku) |
 | `/b-wizard` | Prompt template | Slash command symlink | `prompts/b-wizard.md`; `commands/b-wizard.md`; `skills/b-wizard/SKILL.md` + `template.sh` |
 | `/b-init-tracker` | Prompt template | Slash command symlink | `prompts/b-init-tracker.md`; `commands/b-init-tracker.md`; `skills/b-init-tracker/SKILL.md` |
 | `/b-triage` | Prompt template | Slash command symlink | `prompts/b-triage.md`; `commands/b-triage.md`; `skills/b-triage/SKILL.md` |
@@ -88,17 +87,13 @@ source of truth for command bodies and mirrors only the registration surface:
 | `b-backlog` (skill-only) | Skill | Skill | `skills/b-backlog/SKILL.md` — backlog item authoring delegated to a subagent |
 | `b-blueprint` (skill-only) | Skill | Skill | `skills/b-blueprint/SKILL.md` — single-page HTML architecture blueprint from plans/phases |
 | `b-arch-qa` (skill-only) | Skill | Skill | `skills/b-arch-qa/SKILL.md` — live architecture Q&A into a durable discussion doc |
-| `/b-loop` | Prompt template + Skill | Slash command symlink | `prompts/b-loop.md`; `commands/b-loop.md`; `skills/b-loop/SKILL.md` + `scripts/eval-buck-loop.ts` — OMP `eval` single-subject (`repo-files`) phased runner; `extensions/buck-loop/` is unwired |
 | `/b-full-orchestration` | Prompt template + Skill | Slash command symlink | `prompts/b-full-orchestration.md`; `commands/b-full-orchestration.md`; `skills/b-full-orchestration/SKILL.md` — subagent supervisor from the current stage through `b-commit`; each phase is one run |
 | `/buck-models` | Extension command | Slash command (extension) | `extensions/buck-models/` — create, edit, and activate named Buck model profiles |
 | `b-grill` (skill-only) | Skill | Skill | `skills/b-grill/SKILL.md` — unified grill skill with `user`/`auto` modes |
 | `/b-fix-rebase-conflict` | Prompt template + Skill | Slash command symlink | `prompts/b-fix-rebase-conflict.md`; `commands/b-fix-rebase-conflict.md`; `skills/b-fix-rebase-conflict/SKILL.md` |
 | `/b-commit-improved` | Prompt template + extension command | Slash command symlink + extension command | `prompts/b-commit-improved.md`; `commands/b-commit-improved.md`; `extensions/b-commit-improved/`; falls back to `skills/git-commit/` |
 | `/b-save-improved` | Prompt template + extension command | Slash command symlink + extension command | `prompts/b-save-improved.md`; `commands/b-save-improved.md`; `extensions/b-save/`; falls back to `skills/b-save/` |
-| `/b-kamal-release` | Prompt template + extension command | Slash command symlink + extension command | `prompts/b-kamal-release.md`; `commands/b-kamal-release.md`; `extensions/b-kamal-release/` |
 | `/git-cleanup` | Prompt template + Skill | Slash command symlink | `prompts/git-cleanup.md`; `commands/git-cleanup.md`; `skills/git-cleanup/SKILL.md` — proven-landed clean locals are deleted; everything else is asked |
-| `/git-clean-orphans` | Prompt template | Slash command symlink | Alias of `/git-cleanup` (same contract): `prompts/git-clean-orphans.md`; `commands/git-clean-orphans.md`; loads `skills/git-cleanup/SKILL.md` |
-| `/product-tour` | Prompt template + Skill | Slash command symlink | `prompts/product-tour.md`; `commands/product-tour.md`; `skills/product-tour/SKILL.md` |
 | `/code-review` | Prompt template + Skill + extension command | Slash command symlink + extension command | Portable release-PR workflow: `prompts/code-review.md` + `skills/code-review/`; wired local iteration: `extensions/code-review-iteration/` |
 | `/code-review-universal` | Prompt template + Skill | Slash command symlink | `prompts/code-review-universal.md`; `commands/code-review-universal.md`; `skills/code-review-universal/` |
 | `/adversarial-review` | Prompt template + Skill | Slash command symlink | `prompts/adversarial-review.md`; `commands/adversarial-review.md`; `skills/adversarial-review/` |
@@ -108,7 +103,7 @@ Practical translation rules:
 - Use a **prompt template** when the main job is to expand a workflow prompt.
 - Mirror each prompt into **`commands/`** with a symlink when it must be visible as an OMP slash command.
 - Use a **skill** when the behavior is reusable helper logic, not the primary workflow entrypoint.
-- Use an **extension** only for runtime behavior that cannot be expressed as prompts or skills. Currently wired via `extensions/index.ts`: named Buck model routing and `/buck-models`, TPS tracking, `/b-pr-improved`, `/b-commit-improved`, `/b-save-improved`, `/b-kamal-release`, the local `/code-review` iteration loop, the opt-in plan-artifact `turn_end` hook, and native `workflow_state`. `extensions/buck-loop/` is unwired in favor of `/b-loop` (`eval`). `sql_memory` is not registered.
+- Use an **extension** only for runtime behavior that cannot be expressed as prompts or skills. Currently wired via `extensions/index.ts`: named Buck model routing and `/buck-models`, TPS tracking, `/b-pr-improved`, `/b-commit-improved`, `/b-save-improved`, the local `/code-review` iteration loop, the opt-in plan-artifact `turn_end` hook, and native `workflow_state`. `sql_memory` is not registered.
 
 **Important:** `package.json` wires only `extensions/index.ts`, but that entry composes several subsystems — see [Runtime Extension Scope](#runtime-extension-scope). The obsolete `b-grill-auto`, grill dialog, and tmux status extension modules were removed; auto grilling is `/skill:b-grill --mode auto`. See `docs/extension-loading.md` for the loading truth table.
 
@@ -116,7 +111,7 @@ Practical translation rules:
 
 ## b-flow — Removed
 
-XState `/b-flow` was unwired 2026-06-01 and deleted 2026-09-20. The lesson stands: uninvoked extension orchestration is dead weight. Use `/b-loop <subject>` for an existing discrete phased plan (explicitly imported from installed `skills/b-loop/scripts/eval-buck-loop.ts` inside OMP `eval`). `b-plan` recommends `omp_execution`; `b-phase` writes it on new phase files. Historical internals: git history under `extensions/b-flow/`; deprecation record `.context/2026-06-01.deprecate-b-flow/`.
+XState `/b-flow` was unwired 2026-06-01 and deleted 2026-09-20. The lesson stands: uninvoked extension orchestration is dead weight. Phased plans execute stage-by-stage with `/b-phase` + `/b-build` (one composed run: `/b-full-orchestration`); there is no background supervisor. `b-plan` recommends `omp_execution`; `b-phase` writes it on new phase files. Historical internals: git history under `extensions/b-flow/`; deprecation record `.context/2026-06-01.deprecate-b-flow/`.
 
 ---
 
@@ -204,13 +199,7 @@ for the decision log.
   never trigger the notices. The user must say the keyword.
 - **Does not auto-`/goal set` for the user.** Goal mode is a
   user-toggled runtime state. The plan can recommend, not enable.
-- **Does not hide a new orchestrator.** The b-flow deprecation (2026-06-01, see `.context/2026-06-01.deprecate-b-flow/`) still stands for *uninvoked* XState machines. `/b-loop <subject>` is the observably invoked plan runner executed via explicit installed module `import()` of `skills/b-loop/scripts/eval-buck-loop.ts` inside OMP's Bun `eval` kernel (`language: "js"`, `timeout: 0`). It replaces the unwired `extensions/buck-loop/` background supervisor and does not call `extensions/buck-loop/machine.ts`. `/b-loop <subject>` does not auto-discover subjects, run unphased plans, accept legacy status/resume/stop/profile flags, rank review options (`judgeBatch`), auto-run `b-iterate`, inject into the main session, or enable OMP loop keywords. `b-plan` recommends `omp_execution`; `b-phase` writes it on new phase files. See [ADR 0002](adr/0002-observably-invoked-happy-path-loop.md) and [docs/buck-loop.md](buck-loop.md).
-
-- **Every stage uses four shared milestones and fail-closed checkpoints.** For a single named `<subject>` on a named local Git branch under the `repo-files` store without `integration_ref`, each stage (`b-build`, `b-review`, `b-save`, `b-commit`) and phase reports `starting`, `working`, `finished`, and `verified`, persisting one versioned private checkpoint per `(subject, branch, worktree)` with CAS + readback checks and a single-writer lock (`yielded` if another writer is live). Re-running the same `/b-loop <subject>` command after resolving any blocker resumes from the checkpoint and verifies proofs before continuing. See [recover a blocked run](howto/recover-buck-loop.md).
-
-- **Restricted tools, native `judge()` acceptance, and fingerprinted reviews.** `b-build` / `b-build-hard` (`STAGE_TOOLS.build`) preserves partial worktree edits on interruption and gates acceptance criteria on keyed OMP native `judge(state, questions)` (`bool >= 0.7`, reading direct `result.answers`). `b-review` runs read-only plus `workflow_state` (`STAGE_TOOLS.review` — no `edit`, `write`, or `bash`), hashes worktree state (including file modes, symlinks, staged diffs, and deletions while ignoring `.context/workflow/` and review/iterate reports), preserves `review-*.md` / `iterate-*.md`, halts `save` at `b-review finished · blocked` on actionable findings, and blocks `save` (`starting · blocked`, rewinding to `build` on re-run) if the worktree drifts after review.
-
-- **Journaled saves, scoped Git tree pinning, and built-in closeout.** `b-save` (`STAGE_TOOLS.save`, no `bash`) binds `attemptId` (`write-receipt` `no-fact` `"attempted"` + private `run-state` journal, falling back cleanly to `workflow-state-cli.ts` under `write`-role OMP tools), seals `"rows"` `complete` with `metadataDuties` + strict post-seal `read-receipt` verification, and adopts finished applies without duplicating saves. `b-commit` (`STAGE_TOOLS.commit`) refuses pre-existing staged index changes (including `.context/workflow/`) and unrelated dirty paths outside `.context/<subject>/`, `.context/memory/`, `.context/backlog/`, and declared phase `files:`, pins deterministic phase/overview SHAs to the checkpoint before `workflow_state` writes, runs `subject-lifecycle.ts close-verified` on the final phase and folds it into the pinned `(baselineHead, expectedTree)`, adopts matching single-parent commits (`HEAD^ === baselineHead`, `HEAD^{tree} === expectedTree`) without duplicating commits, and derives `done` strictly from reachable verified commits for every phase plus verified subject closeout. See [ADR 0003](adr/0003-checkpoint-trusts-durable-artifacts.md) and [restart OMP after a runner update](howto/resume-buck-loop-after-repair.md).
+- **Does not hide a new orchestrator.** The b-flow deprecation (2026-06-01, see `.context/2026-06-01.deprecate-b-flow/`) still stands for *uninvoked* XState machines, and the retired eval-based plan runner was removed 2026-12-11 for the same reason: unattended orchestration is dead weight once its consumer disappears. Phased plans execute stage-by-stage (`/b-phase`, then `/b-build` per phase, or one composed `/b-full-orchestration` run). Nothing auto-discovers subjects, auto-runs `b-iterate`, injects into the main session, or enables OMP loop keywords. `b-plan` recommends the stage-by-stage path in its execution-recommendation table; it does not execute plans itself.
 - **Does not apply OMP controls on other harnesses.** The native
   `orchestrate` and `workflow` keywords and `/goal` command are OMP-only;
   the `b-plan` "OMP Execution Recommendation" table returns `none` on
@@ -299,7 +288,7 @@ flowchart TD
     I -->|Plan is solid| J{Complex/Risky?}
     J -->|No| K[/b-build\]
     J -->|Yes| L[/b-build-hard\]
-    I -->|Need to share| M[/b-present\]
+    I -->|Need to share| M[/b-blueprint\]
     I -->|Plan is large| X[/b-phase\]
 
     X --> Y[Phased Plan<br/>plan-*-phases.md]
@@ -363,7 +352,7 @@ flowchart LR
     
     subgraph Planning["📋 Planning Phase"]
         P1[/b-plan\] --> P2[Subject Folder +<br/>plan-*.md or spec-*.md]
-        P2 --> P3[/b-present\]
+        P2 --> P3[/b-blueprint\]
         P2 --> P4[/b-phase\]
         P4 --> P5[plan-*-phases.md]
     end
@@ -415,7 +404,6 @@ flowchart TD
         C8["/b-save"]
         C9["/skill:b-phase"]
         C10["/b-grill-me"]
-        C11["/b-grill-with-docs"]
     end
 
     subgraph PiPrimitives["Pi Package Primitives"]
@@ -430,7 +418,6 @@ flowchart TD
         P13["prompts/b-docs.md<br/>+ skills/b-docs/SKILL.md"]
         P8["skills/b-phase/SKILL.md"]
         P9["prompts/b-grill-me.md<br/>+ skills/b-grill/SKILL.md"]
-        P10["prompts/b-grill-with-docs.md<br/>+ skills/b-grill/SKILL.md"]
         P11["prompts/b-save.md<br/>+ skills/b-save/SKILL.md"]
         P12["prompts/b-commit.md<br/>+ skills/git-commit/SKILL.md"]
     end
@@ -447,7 +434,6 @@ flowchart TD
     C8 --> P11
     C9 --> P8
     C10 --> P9
-    C11 --> P10
     C12 --> P12
 ```
 
@@ -463,7 +449,7 @@ flowchart TD
 | [**b-research**](#1-discovery-phase) | Prompt template | `/b-research` | `prompts/b-research.md` | External/web research, source collection, evidence capture |
 | [**b-capture**](#b-capture--note-taking-mode) | Prompt template + Skill | `/b-capture` | `prompts/b-capture.md` + `skills/b-capture/SKILL.md` | Note-taking mode — dump as we go via subagent (or single-file checkpoint mode via `--single-file <path>`); no polish until told |
 | [**b-brainstorm**](#b-brainstorm--interview-style-intake) | Prompt template | `/b-brainstorm` | `prompts/b-brainstorm.md` | Interview-style intake, loose draft plan |
-| [**b-grill**](#skillb-grill--unified-grilling) | Prompt template + Skill | `/b-grill-me`, `/b-grill-with-docs`, `/skill:b-grill` | `prompts/b-grill-me.md` + `prompts/b-grill-with-docs.md` + `skills/b-grill/SKILL.md` | Stress-test plan via interview with domain docs (`CONTEXT.md`, ADRs) on by default (`--no-docs` to opt out; `--mode auto` for RPC grilling) |
+| [**b-grill**](#skillb-grill--unified-grilling) | Prompt template + Skill | `/b-grill-me`, `/skill:b-grill` | `prompts/b-grill-me.md` + `skills/b-grill/SKILL.md` | Stress-test plan via interview with domain docs (`CONTEXT.md`, ADRs) on by default (`--no-docs` to opt out; `--mode auto` for RPC grilling) |
 | [**b-init-guardrails**](#b-init-guardrails--quality-guardrails-init) | Prompt template | `/b-init-guardrails` | `prompts/b-init-guardrails.md` + `skills/b-init-guardrails/SKILL.md` | One-shot, idempotent initialization of quality guardrails (lint, unit tests, functional tests, coverage, cyclomatic complexity) with a brownfield ratchet |
 | [**b-init-factory**](#b-init-factory--nested-agent-software-factory) | Prompt template + Skill | `/b-init-factory` | `prompts/b-init-factory.md` + `skills/b-init-factory/SKILL.md` | Initialize a nested agent software factory: write factory-scoped AGENTS.md in a told path, project default, or asked choice — never assume `.claude/` |
 | [**b-guardrails-check**](#b-guardrails-check--guardrails-measurement) | Prompt template | `/b-guardrails-check` | `prompts/b-guardrails-check.md` + `skills/b-guardrails-check/SKILL.md` | Resolve the check contract by the resolution chain, run lint/unit/functional/coverage/complexity gates, return structured verdict. Measures only — never edits |
@@ -472,7 +458,6 @@ flowchart TD
 | [**b-plan-update**](#b-plan-update--update-existing-plan) | Prompt template + Skill | `/b-plan-update` | `prompts/b-plan-update.md` + `skills/b-plan-update/` | Apply new context, artifacts, and scope changes to an existing plan in place |
 | [**b-phase**](#b-phase--plan-phasing) | Skill | `/skill:b-phase` | `skills/b-phase/SKILL.md` | Break large plans into sequential phases |
 | [**b-full-orchestration**](#b-full-orchestration--subagent-supervisor) | Prompt template + Skill | `/b-full-orchestration` | `prompts/b-full-orchestration.md` + `skills/b-full-orchestration/SKILL.md` | Drive the current subject from its current stage through `b-commit`; each phase is one run |
-| [**b-present**](#b-present--presentation-package) | Prompt template + Skill | `/b-present` | `prompts/b-present.md` + `skills/b-present/` | Generate async-readable presentation package from plan/phase/brainstorm/spec/grill-session |
 | [**b-build**](#3-build-phase) | Prompt template | `/b-build` | `prompts/b-build.md` | Standard implementation routed through the active Buck model profile |
 | [**b-graph**](#b-graph--task-as-a-graph-of-bounded-nodes) | Prompt template + Skill | `/b-graph` | `prompts/b-graph.md` + `skills/b-graph/SKILL.md` | Run a task as a graph of bounded, verifiable nodes — parallel dispatch, evidence gates, node-level retries, resumable artifacts |
 | [**b-commit**](#b-commit--final-commit) | Prompt template | `/b-commit` | `prompts/b-commit.md` + `skills/git-commit/SKILL.md` | Final commit — backed by `git-commit` skill |
@@ -509,11 +494,9 @@ flowchart TD
 | [**adversarial-review**](#adversarial-review--prove-it-fails-pr-review) | Prompt template + Skill | `/adversarial-review` | `prompts/adversarial-review.md` + `skills/adversarial-review/` | Prove-it-fails review of one PR. Asks post vs local. Post mode inlines exact diff lines and submits one atomic review |
 | [**skill-explainer**](#skill-explainer--skill-walkthrough-reports) | Skill | `/skill:skill-explainer` | `skills/skill-explainer/SKILL.md` | Explain a skill/command and produce a visual HTML report of its flow and effects (skill-only) |
 | [**git-cleanup**](#git-cleanup--landed-git-cleanup) | Prompt template + Skill | `/git-cleanup` | `prompts/git-cleanup.md` + `commands/git-cleanup.md` + `skills/git-cleanup/SKILL.md` | Delete proven-landed clean local branches and worktrees; everything else is asked |
-| [**git-clean-orphans**](#git-clean-orphans--alias-of-git-cleanup) | Prompt template | `/git-clean-orphans` | `prompts/git-clean-orphans.md` + `commands/git-clean-orphans.md` + `skills/git-cleanup/SKILL.md` | Alias of `/git-cleanup` — proven-landed clean locals are deleted; everything else is asked |
-| [**product-tour**](#product-tour--guided-product-tours) | Prompt template + Skill | `/product-tour` | `prompts/product-tour.md` + `commands/product-tour.md` + `skills/product-tour/SKILL.md` | Design and ship a first-run guided product tour over real UI, stack-agnostic |
-| [**Runtime extension commands**](#deterministic-extension-commands) | Extension commands | `/buck-models` `/code-review` `/b-pr-improved` `/b-commit-improved` `/b-save` `/b-kamal-release` | `extensions/{buck-models,code-review-iteration,b-pr-improved,b-commit-improved,b-save,b-kamal-release}/` | Wired via `extensions/index.ts`; `/buck-models` manages stage profiles and `/code-review` runs local review/fix passes (`extensions/buck-loop/` is unwired) |
+| [**Runtime extension commands**](#deterministic-extension-commands) | Extension commands | `/buck-models` `/code-review` `/b-pr-improved` `/b-commit-improved` `/b-save` | `extensions/{buck-models,code-review-iteration,b-pr-improved,b-commit-improved,b-save}/` | Wired via `extensions/index.ts`; `/buck-models` manages stage profiles and `/code-review` runs local review/fix passes  |
 
-**Implementation note:** this package exposes prompt-backed slash commands from one source: `prompts/*.md`, mirrored one-to-one by `commands/*.md` symlinks and enforced by `scripts/commands-mirror.test.ts` (see [docs/extension-loading.md](extension-loading.md#the-commands-vs-prompts-discrepancy)). `/b-loop <subject>` is prompt-backed via `prompts/b-loop.md` → installed `skills/b-loop/scripts/eval-buck-loop.ts` inside OMP `eval`. The wired extension (`extensions/index.ts`) registers `/buck-models`, local `/code-review`, `/b-pr-improved`, `/b-commit-improved`, `/b-kamal-release`, and `/b-save`, plus the opt-in plan-artifact `turn_end` hook; it does not register `/buck-loop`, `/b-save-improved`, `/b-commit`, `/b-mode`, `/b-flow`, or `/b-next`. `prompts/b-save-improved.md` is only a prompt alias for `skills/b-save/SKILL.md`. See [Runtime Extension Scope](#runtime-extension-scope).
+**Implementation note:** this package exposes prompt-backed slash commands from one source: `prompts/*.md`, mirrored one-to-one by `commands/*.md` symlinks and enforced by `scripts/commands-mirror.test.ts` (see [docs/extension-loading.md](extension-loading.md#the-commands-vs-prompts-discrepancy)). The wired extension (`extensions/index.ts`) registers `/buck-models`, local `/code-review`, `/b-pr-improved`, `/b-commit-improved`, and `/b-save`, plus the opt-in plan-artifact `turn_end` hook; it does not register `/b-save-improved`, `/b-commit`, `/b-mode`, `/b-flow`, or `/b-next`. `prompts/b-save-improved.md` is only a prompt alias for `skills/b-save/SKILL.md`. See [Runtime Extension Scope](#runtime-extension-scope).
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**
 
@@ -531,7 +514,7 @@ Its default export composes every wired subsystem:
 
 1. **Named Buck model routing** — Reads `buckModels` profiles through
    `extensions/omp-models.ts`; resolves a stage group for interactive Buck
-   commands and `b-*` OMP `eval` subagents (`/b-loop`), asks Jev to choose an available configured id,
+   commands and `b-*` subagents, asks Jev to choose an available configured id,
    applies that stage's thinking level, and refuses rather than inheriting the
    host model when resolution cannot produce a candidate.
 2. **TPS tracker** — Token-per-second generation metrics
@@ -540,26 +523,20 @@ Its default export composes every wired subsystem:
    (`extensions/b-pr-improved/`); code-driven counterpart to `/b-pr`.
 4. **`/b-commit-improved`** — Deterministic Conventional Commits
    (`extensions/b-commit-improved/`); counterpart to `/b-commit`.
-5. **`/b-kamal-release`** — Deterministic kamal deploy/release pipeline
-   (`extensions/b-kamal-release/`).
-6. **`/b-save`** — Deterministic session checkpoint: snapshot,
+5. **`/b-save`** — Deterministic session checkpoint: snapshot,
    scribe + auditor + goal model roles, journaled apply (`extensions/b-save/`);
    portable fallback in `skills/b-save/` (`save-preflight.ts` + `save-apply.ts`).
-7. **Plan-artifact bridge** — Opt-in (`buckPlanArtifact.enabled` or
+6. **Plan-artifact bridge** — Opt-in (`buckPlanArtifact.enabled` or
    `BUCK_PLAN_ARTIFACT=1`) `turn_end` hook in `extensions/plan-artifact.ts`
    that detects OMP plan-mode exit and persists the plan file into the
    `.context/<YYYY-MM-DD>.<slug>/plan-<slug>.md` subject convention so `/b-build` subject resolution finds it.
-8. **`extensions/buck-loop/` (historical, unwired)** — Unwired in favor of
-   prompt-backed `/b-loop <subject>` (`prompts/b-loop.md` + `skills/b-loop/`),
-   which invokes nested `b-*` subagents via OMP `eval` with private
-   checkpoints (`FileStorageStore`) and artifacts-first recovery. See [docs/buck-loop.md](buck-loop.md) and [ADR 0002](adr/0002-observably-invoked-happy-path-loop.md).
-9. **`/buck-models`** — Interactive editor for project and user-global named
+7. **`/buck-models`** — Interactive editor for project and user-global named
    Buck model profiles (`extensions/buck-models/`).
-10. **`/code-review` local iteration** — Bounded Reviewer → optional Fixer →
+8. **`/code-review` local iteration** — Bounded Reviewer → optional Fixer →
    fresh-Reviewer passes (`extensions/code-review-iteration/`). Reviewer work
    runs in disposable detached worktrees and reproduction crosses the
    policy-bounded `review_exec` tool.
-11. **`workflow_state`** — Typed artifact access
+9. **`workflow_state`** — Typed artifact access
    (`extensions/workflow-state/`). Always registered. `extensions/sql-memory/`
    remains loaded but does not register a model-facing tool.
 
@@ -747,13 +724,13 @@ informs: []  # Plans/specs this research fed into
 
 ### 2. Planning Phase
 
-#### `/b-grill-me`, `/b-grill-with-docs`, & `/skill:b-grill` — Unified Grilling
+#### `/b-grill-me` & `/skill:b-grill` — Unified Grilling
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**
 
-**Purpose**: Single canonical entrypoint for plan stress-testing (`skills/b-grill/SKILL.md`). User mode (`/b-grill-me`, `/b-grill-with-docs`, or `/skill:b-grill --mode user`) interviews the user directly while challenging against existing domain documentation (`CONTEXT.md`, `docs/adr/`) by default; pass `--no-docs` to opt out of domain-doc lookups and inline updates. Auto mode (`/skill:b-grill --mode auto`) sends questions to a different AI model via RPC (`skills/b-grill/grill.py`).
+**Purpose**: Single canonical entrypoint for plan stress-testing (`skills/b-grill/SKILL.md`). User mode (`/b-grill-me` or `/skill:b-grill --mode user`) interviews the user directly while challenging against existing domain documentation (`CONTEXT.md`, `docs/adr/`) by default; pass `--no-docs` to opt out of domain-doc lookups and inline updates. Auto mode (`/skill:b-grill --mode auto`) sends questions to a different AI model via RPC (`skills/b-grill/grill.py`).
 
-**Pi/OMP primitive**: Prompt templates (`prompts/b-grill-me.md`, `prompts/b-grill-with-docs.md`, mirrored in `commands/`) + Skill (`skills/b-grill/SKILL.md`, with `CONTEXT-FORMAT.md`, `ADR-FORMAT.md`, and `grill.py`).
+**Pi/OMP primitive**: Prompt templates (`prompts/b-grill-me.md`, mirrored in `commands/`) + Skill (`skills/b-grill/SKILL.md`, with `CONTEXT-FORMAT.md`, `ADR-FORMAT.md`, and `grill.py`).
 
 **When to Use**: Before or after `/b-plan`, when the user wants to stress-test a plan or design through rapid-fire questions, track decision-tree complexity for phasing, and keep `CONTEXT.md` and `docs/adr/` aligned.
 
@@ -885,7 +862,7 @@ memory: []                    # Filled by b-save after execution
 - Verification
 - Risks
 
-**Next Steps**: `/b-build` (straightforward), `/b-build-hard` (complex), `/b-review` (critique plan first), `/b-present` (shareable presentation)
+**Next Steps**: `/b-build` (straightforward), `/b-build-hard` (complex), `/b-review` (critique plan first), `/b-blueprint` (shareable one-page blueprint)
 - **Also**: `/skill:b-phase` if plan exceeds ~8 steps, ~5 files, or multiple domains
 
 ---
@@ -1000,66 +977,6 @@ This works even with zero conversation history — a cold-start agent gets full 
 
 ---
 
-#### `/b-present` — Presentation Package
-
-**[↑ Back to Quick Reference Table](#quick-reference-table)**
-
-**Purpose**: Generate an async-reading-first presentation package (small static site) from plans, phases, brainstorms, specs, grill sessions, or research. The package includes a primary overview page, optional detail pages, rendered source views, and a manifest.
-
-**Pi/OMP primitives**: Prompt command (`prompts/b-present.md` / `commands/b-present.md`) + Skill (`skills/b-present/SKILL.md`)
-
-**Supported Sources**:
-- Plans (`plan-*.md`)
-- Phased plans (`plan-*-phases.md` + `phase-N-*.md`)
-- Brainstorms (`brainstorm-*.md`)
-- Specs (`spec-*.md`)
-- Grill sessions (`grill-session-*.md`)
-- Research (`research-*.md`)
-
-**Input Resolution Order**:
-1. Explicit path argument
-2. Phased plan overview
-3. Single plan in active subject folder
-4. Brainstorm output
-5. Spec
-6. Grill session
-7. Research
-8. If multiple plausible sources at same precedence, stop and ask
-9. Newest artifact in subject folders
-10. Fail with clear error if nothing found
-
-**Output Location**:
-```
-presentations/<slug>/
-├── index.html          # Primary overview (required)
-├── architecture.html   # Optional detail page
-├── phases.html         # Optional detail page
-├── verification.html   # Optional detail page
-├── appendix.html       # Optional detail page
-├── assets/             # CSS, JS, shared resources
-├── sources/            # Copied markdown source artifacts
-└── manifest.json       # Semi-public package metadata
-```
-
-**Package Features**:
-- Primary overview page with sticky sidebar navigation (responsive)
-- Optional detail pages for phases, architecture, verification, or appendix
-- Rendered source views via client-side markdown renderer
-- Mermaid diagrams generated from source content (never invented)
-- Tiered styling: overview most polished, detail pages simpler, source views utilitarian
-- manifest.json for regeneration cleanup
-- Local preview server started automatically
-
-**Detail Page Rules**:
-- `phases.html` — when phased plan adds significant detail or complexity would clutter overview
-- `architecture.html` — when architecture needs more than a compact overview
-- `verification.html` — when detailed checks would distract from main narrative
-- `appendix.html` — non-essential supporting material, never core narrative
-
-**Typical Next Step**: `/b-review` for accuracy review, `/b-build` after approval
-
----
-
 #### `/skill:b-blueprint` — Architecture Blueprint
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**
@@ -1068,7 +985,7 @@ presentations/<slug>/
 
 **Pi/OMP primitive**: Skill only (`skills/b-blueprint/SKILL.md`) — no `prompts/`/`commands/` wrapper.
 
-**When to use**: After `/b-plan`, `/skill:b-phase`, or `/b-brainstorm`, when you need a quick-to-scan technical overview of proposed architecture and code changes. Lighter-weight than `/b-present` (one page vs a multi-page package).
+**When to use**: After `/b-plan`, `/skill:b-phase`, or `/b-brainstorm`, when you need a quick-to-scan technical overview of proposed architecture and code changes. Lighter-weight than a full briefing package: one page, code + diagrams first.
 
 ---
 
@@ -1098,13 +1015,13 @@ Each profile can define these twelve exact stage keys:
 | `save` | `/b-save` |
 | `commit` | `/b-commit` |
 | `docs` | `/b-docs`, `/b-howto` |
-| `choice` | Historical unwired `extensions/buck-loop/` choice key (not used by `/b-loop`, which removed `judgeBatch` ranking) |
+| `choice` | Historical unwired stage key (retired with the loop supervisor; kept for config compatibility) |
 | `research` | `/b-research`, `/b-explore` |
-| `grill` | `/b-grill`, `/b-grill-me`, `/b-grill-auto`, `/b-grill-with-docs` |
-| `present` | `/b-present` |
+| `grill` | `/b-grill`, `/b-grill-me`, `/b-grill-auto` |
+| `present` | Historical stage key with no pinned skill (kept for config compatibility) |
 
 Unknown stage keys are ignored. Commands not listed above do not consult
-`buckModels`; in particular, `/b-loop <subject>` itself is an `eval` coordinator while its nested `b-*` stage subagents are routed by stage key.
+`buckModels`; nested `b-*` stage subagents are routed by stage key.
 
 ```yaml
 # .omp/config.yml or ~/.omp/agent/config.yml
@@ -1150,7 +1067,7 @@ Resolution is deterministic before selection:
    unless the user changed model manually.
 
 Missing profile, missing stage, and no-available-id outcomes are hard stops.
-Interactive commands are refused before execution; nested `/b-loop` stage spawns fail closed. Buck
+Interactive commands are refused before execution; unrecognized stage spawns fail closed. Buck
 never silently uses the host session model.
 
 For a failed nested work or choice call, the host's own model retry/fallback
@@ -1718,7 +1635,7 @@ Git inspect lives in `skills/b-recap/SKILL.md` (exact command block, one scout).
 
 **Pi/OMP primitive**: Prompt command + skill (`prompts/b-save.md`, `commands/b-save.md`, `skills/b-save/SKILL.md`)
 
-In OMP `/b-loop <subject>`, the save child writes reusable memory and metadata to the selected workflow adapter (`repo-files` in current `/b-loop`). A required receipt verifies exact project, branch, worktree, run, attempt, revision IDs, and completed metadata duties before commit. Local receipt exports and child prose cannot replace selected-store readback. Late teardown noise does not invalidate verified durable proof.
+In a SQL save stage (SQL memory configured), the save child writes reusable memory and metadata to the selected workflow adapter (`repo-files` in current file mode). A required receipt verifies exact project, branch, worktree, run, attempt, revision IDs, and completed metadata duties before commit. Local receipt exports and child prose cannot replace selected-store readback. Late teardown noise does not invalidate verified durable proof.
 
 Portable `/b-save` uses native `workflow_state` or the shared CLI against that same adapter. `SQL_MEMORY_URL` gates required loop receipts; it never chooses a backend or authorizes a second memory store. Adapter outages fail closed rather than falling back to `.context/` or legacy SQL.
 
@@ -1856,7 +1773,7 @@ Credentials: CLI → `HINDSIGHT_*` env → `~/.omp/agent/config.yml` `hindsight.
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**
 
-Six slash commands are backed by **code, not only prompt-following**, when `extensions/index.ts` is loaded. The four `*-improved` / `b-kamal-release` commands report live progress via `extensions/extension-activity.ts` and have a prompt/skill fallback where listed. `/buck-models` has no skill fallback; `/code-review` falls back to the distinct portable release-PR workflow. (`/b-loop <subject>` is prompt-backed via `prompts/b-loop.md` + `skills/b-loop/scripts/eval-buck-loop.ts` inside OMP `eval`; `extensions/buck-loop/` is unwired.)
+Five slash commands are backed by **code, not only prompt-following**, when `extensions/index.ts` is loaded. The `*-improved` commands report live progress via `extensions/extension-activity.ts` and have a prompt/skill fallback where listed. `/buck-models` has no skill fallback; `/code-review` falls back to the distinct portable release-PR workflow.
 
 | Command | Backing | What it does | Skill fallback |
 |---|---|---|---|
@@ -1865,7 +1782,6 @@ Six slash commands are backed by **code, not only prompt-following**, when `exte
 | `/b-commit-improved` | `extensions/b-commit-improved/` | Reads `draft-commit.md` (or drafts via the model), commits in line, cleans up the draft, verifies. Flags: `--force`, `--no-draft`, `--dry-run`, `--model` | `skills/git-commit/` |
 | `/b-save` | `extensions/b-save/` | Deterministic session-record checkpoint: snapshot → scribe + auditor + goal model roles → journaled apply. Portable script fallback: `save-preflight.ts` + `save-apply.ts`. `prompts/b-save-improved.md` loads the same skill and is not a separate extension command. | `skills/b-save/` |
 | `/b-pr-improved` | `extensions/b-pr-improved/` | Deterministic PR creation: preflight, base resolution, rebase with bounded model-assisted conflict resolution, `gh pr create` | `skills/b-pr/` |
-| `/b-kamal-release` | `extensions/b-kamal-release/` | Kamal deploy/release pipeline with ring-buffered output (last ~20 lines kept only on failure) | — |
 
 **Relationship to the prompt commands**: the improved variants trade the model's judgment for determinism and progress visibility. `/b-commit`, `/b-save`, and `/b-pr` remain the portable paths. `/code-review` is name-overloaded deliberately: portable prompt/skill means release-PR review; the wired Pi/OMP command means local review/fix iteration.
 
@@ -1882,10 +1798,6 @@ Six slash commands are backed by **code, not only prompt-following**, when `exte
 **Pi/OMP primitive**: Prompt command + skill (`prompts/git-cleanup.md`, `commands/git-cleanup.md` symlink, `skills/git-cleanup/SKILL.md`).
 
 **Behavior**: the skill previews classification, then applies fresh proof unless the argument is `dry-run`. The proven set needs no second per-item confirmation; the skill waits on the ask list. Deletes go only through the script, never agent-built deletion commands. Fetch updates local remote-tracking refs, but no remote branches are deleted. See [Clean up landed local Git work](howto/clean-up-landed-git-work.md) for the operator sequence.
-
-#### `/git-clean-orphans` — Alias of `/git-cleanup`
-
-Same contract and same procedure under the old name. Proven-landed clean branches are deleted without the old confirmation pause, and a checkout outside the main repository's parent is no longer skipped when it is registered to this common Git directory. `prompts/git-clean-orphans.md` loads `skills/git-cleanup/SKILL.md` directly; there is no second delete procedure or duplicate skill directory.
 
 ---
 #### Git cleanup classifier — Local Containment Inventory
@@ -1935,17 +1847,6 @@ for the inspection-only procedure.
 ---
 
 
-#### `/product-tour` — Guided Product Tours
-
-**[↑ Back to Quick Reference Table](#quick-reference-table)**
-
-**Purpose**: Design and ship a first-run guided product tour over real UI — onboarding tours, walkthroughs, spotlight tips, demo-event guided flows. Stack-agnostic.
-
-**Pi/OMP primitive**: Prompt command + skill (`prompts/product-tour.md`, `commands/product-tour.md` symlink, `skills/product-tour/SKILL.md`).
-
-**Use when**: adding onboarding tours or teaching the user a flow ("tour", "walkthrough", "guided onboarding").
-
----
 
 
 ## Subject Folder System
@@ -2107,7 +2008,6 @@ Registered commands (runtime code paths; fallback behavior is named where one ex
 | `/b-pr-improved` | `extensions/b-pr-improved/` | Deterministic PR creation — code-driven counterpart to `/b-pr` |
 | `/b-commit-improved` | `extensions/b-commit-improved/` | Deterministic Conventional Commit from `draft-commit.md` or model draft |
 | `/b-save` | `extensions/b-save/` | Deterministic session checkpoint (snapshot + scribe/auditor/goal + journaled apply) |
-| `/b-kamal-release` | `extensions/b-kamal-release/` | Deterministic kamal release pipeline |
 | `/buck-models` | `extensions/buck-models/` | Create, edit, and activate named Buck model profiles |
 | `/code-review` | `extensions/code-review-iteration/` | Bounded local Reviewer → optional Fixer → fresh-Reviewer loop |
 
@@ -2155,7 +2055,7 @@ working-tree matches inside `.context/` audit documentation. Run
 
 ### Named Buck model routing
 
-The extension resolves interactive Buck commands and `/b-loop <subject>` nested `b-*` calls
+The extension resolves interactive Buck commands and nested `b-*` subagent calls
 through the active `buckModels` profile. Resolution uses project stage presence
 before user-global fallthrough, filters unavailable ids, then uses Jev or
 uniform random selection. Missing configuration stops rather than inheriting
@@ -2206,7 +2106,7 @@ These paths were used in the OpenCode deployment (managed via chezmoi):
 ### New Work (Standard)
 
 ```
-/b-explore or /b-research → /b-plan → /b-present → /b-build → /b-review → /b-docs → /b-save → /b-commit → /b-pr
+/b-explore or /b-research → /b-plan → /b-blueprint → /b-build → /b-review → /b-docs → /b-save → /b-commit → /b-pr
 ```
 
 (`/b-pr` is optional — run it when the branch is ready for review. Deterministic variants: `/b-save-improved`, `/b-commit-improved`, `/b-pr-improved`.)
@@ -2214,7 +2114,7 @@ These paths were used in the OpenCode deployment (managed via chezmoi):
 ### New Work (with brainstorming)
 
 ```
-/b-brainstorm → /b-plan → /b-present → /b-build → /b-review → /b-docs → /b-save → /b-commit → /b-pr
+/b-brainstorm → /b-plan → /b-blueprint → /b-build → /b-review → /b-docs → /b-save → /b-commit → /b-pr
 ```
 
 ### Complex/Risky Work
@@ -2303,9 +2203,8 @@ Type `/b-` in Pi or OMP to see Buck workflow commands. Primary workflow catalog,
 - `/b-plan` — bounded implementation plan
 - `/b-plan-update` — revise an existing plan in place
 - `/b-phase` — break a large plan into phases
-- `/b-present` — presentation package
 - `/b-blueprint` *(skill-only)* — single-page HTML architecture blueprint
-- `/b-grill-me`, `/b-grill-with-docs`, `/skill:b-grill` — plan stress-testing (`skills/b-grill/SKILL.md`; domain docs on by default, `--no-docs` to opt out)
+- `/b-grill-me`, `/skill:b-grill` — plan stress-testing (`skills/b-grill/SKILL.md`; domain docs on by default, `--no-docs` to opt out)
 - `/b-init-guardrails` + `/b-guardrails-check` — quality gate init and measurement
 - `/b-init-factory` — nested agent software factory
 - `/b-init-tracker` — issue tracker + triage label config
@@ -2344,13 +2243,11 @@ Type `/b-` in Pi or OMP to see Buck workflow commands. Primary workflow catalog,
 - `/b-commit-improved` — code-driven Conventional Commit (`extensions/b-commit-improved/`, falls back to `skills/git-commit/`)
 - `/b-save` — code-driven session checkpoint (`extensions/b-save/`, falls back to `skills/b-save/`)
 - `/b-pr-improved` — code-driven PR creation
-- `/b-kamal-release` — kamal release pipeline
 
-*(Autonomous OMP phased plans use prompt-backed `/b-loop <subject>` via `prompts/b-loop.md` + `skills/b-loop/`; `extensions/buck-loop/` is unwired.)*
 
 **Prompt-backed slash commands:** every `commands/*.md` entry is a symlink to the matching `prompts/*.md`; Pi and OMP share the same prompt bodies.
 
-**Reference skills** (no slash wrapper): `codebase-design`, `writing-for-agents`, `skill-explainer`, `code-smells`, `run-in-idle-pane`, `pi-rpc`, `llm-wiki-vault`, `rails-app`, `manage-herdr-panes` (plus maintainer reference doc `docs/cross-platform-pi-omp-loading.md`).
+**Reference skills** (no slash wrapper): `codebase-design`, `writing-for-agents`, `skill-explainer`, `code-smells` (opt-in personal utilities live under `extras/skills/`: `manage-herdr-panes`, `product-tour`; plus maintainer reference doc `docs/cross-platform-pi-omp-loading.md`).
 
 
 ## Version

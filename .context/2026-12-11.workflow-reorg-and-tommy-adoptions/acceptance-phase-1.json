@@ -1,0 +1,23 @@
+{
+  "subject": "2026-12-11.workflow-reorg-and-tommy-adoptions",
+  "slice": "phase-1-prune-and-move-extras.md",
+  "baseline": "a4628bca55f3e42b81b8148354f5555bad564cec",
+  "reviewed_delta_manifest_sha256": "1643ea72d75ab8830b6c75114d135ad801aa971dad02f8b511c6e4cf1c923a0b",
+  "status": "active",
+  "criteria": [
+    "All 12 targeted items (b-kickoff, zai-discount-banner, b-grill-with-docs, git-clean-orphans, rails-app, b-kamal-release, llm-wiki-vault, run-in-idle-pane, pi-rpc, anthropic-svn, b-present, b-loop + extensions/buck-loop/) are removed with zero dangling references in active skills, prompts, commands, extensions, docs, or plugins/buck-workflow/.",
+    "manage-herdr-panes and product-tour are moved to extras/skills/ (and extras/prompts/product-tour.md) and removed from default skills/, prompts/, commands/, and plugins/buck-workflow/.",
+    "extensions/sql-memory/ and extensions/turn-memory/ remain intact with zero broken imports and all their unit tests pass.",
+    "bun run test, bun run guardrails:check, and scripts/codex-plugin.test.ts pass on the latest stable Bun."
+  ],
+  "evidence": "Current checkout: enumerated existing tracked and untracked paths under skills, prompts, commands, extensions and Codex bundle; exact removed names and old extras paths returned no matches. Case-insensitive rg over those and docs, README, both agent guides and site: all remaining hits were historical ADRs/ideas/usage reports, reserved legacy storage names, protected diagnostic strings/fixtures, or documentation of the actual extras paths. No dangling active invocation/import/link.\nCurrent checkout: all three destination files exist and match reviewed hashes: extras/skills/manage-herdr-panes/SKILL.md, extras/skills/product-tour/SKILL.md and extras/prompts/product-tour.md; old default paths absent. Independent isolated-HOME install and verify exited 0: 347 linked surfaces, no installed copies of either extra.\nCurrent checkout: git diff vs Phase 1 parent is empty for extensions/sql-memory and extensions/turn-memory. With mise Bun 1.4.5, bun --bun vitest run extensions/sql-memory/ extensions/turn-memory/ extensions/index.test.ts scripts/codex-plugin.test.ts exited 0: 15 files, 183 passed, 1 environment-conditional test skipped.\nLatest stable mise Bun 1.4.5 on PATH for both driver and subprocesses. After last source edits, bun run test exited 0 (1622 Vitest, 62 bundled, 102 Bun passed; SQLite smoke passed); bun run guardrails:check exited 0 with required unit, complexity and global coverage gates passing (85.5% vs 84%). scripts/codex-plugin.test.ts included in the 15-file focused command, which exited 0.",
+  "model": "typesafe/jev-1.14.0",
+  "threshold": 0.7,
+  "probabilities": {
+    "criterion_1": 0.87,
+    "criterion_2": 0.96,
+    "criterion_3": 0.96,
+    "criterion_4": 0.97
+  },
+  "note": "Native Jev via OMP judgeBatch: type bool is the bridge representation of P(yes) (Noul). Review and final checkpoint status are separate."
+}

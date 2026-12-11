@@ -279,7 +279,7 @@ An OMP execution session may resume mid-phase. If a phase file is already `statu
 5. **Scope to the active phase only** — implement only the current phase's steps and acceptance criteria, not the entire plan.
 6. **After completing the phase**, note which phase was finished and suggest the next step (queue next phase, run `/b-review`, or `/b-save`).
 
-### Loop Mode (nested under `/buck-loop`)
+### Loop Mode (nested execution under a supervisor)
 
 You are in loop mode when the assignment ends with "You are executing nested work for the exact plan or phase path" and "You have no authority to choose the next loop state". In loop mode the supervisor owns all bookkeeping, and these rules override the rest of this skill:
 

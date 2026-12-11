@@ -1,6 +1,6 @@
 # Clean up landed local Git work
 
-Delete proven-landed clean local branches and registered worktrees, then decide what to keep among the rest. `/git-clean-orphans` is an alias with the same automatic-delete behavior, not the old confirmation gate.
+Delete proven-landed clean local branches and registered worktrees, then decide what to keep among the rest. `/git-cleanup` deletes proven-landed work automatically and asks about everything else.
 
 ## Steps
 

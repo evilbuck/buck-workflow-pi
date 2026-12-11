@@ -21,7 +21,6 @@ const BRIEF_PATH = "skills/_shared/design-brief.jsonc";
 /** Files carrying generated blocks. Keep in sync with CONSUMERS in the test. */
 export const CONSUMER_FILES = [
   "skills/b-blueprint/references/blueprint-template.html",
-  "skills/b-present/references/briefing-package-patterns.md",
 ] as const;
 
 export interface TokenGroup {

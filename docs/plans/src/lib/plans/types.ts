@@ -2,7 +2,7 @@
 // without depending on its storage backend or optional filesystem exports.
 
 export interface PlanSubject {
-  /** Folder name, e.g. `2026-10-02.buck-loop-save-receipt-subject`. */
+  /** Folder name, e.g. `2026-10-02.save-receipt-subject`. */
   name: string;
   /** Parsed `index.md` frontmatter status when present. */
   status: string | null;

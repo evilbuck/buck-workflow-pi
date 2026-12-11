@@ -47,7 +47,7 @@ Do only this stage. Stop when its artifact exists. Return artifact paths, verdic
 | detect | blocked | plan open questions remain and ideation returns is 2 or more | stop, name the questions |
 | detect | phase | the plan recommends phasing and no `phase-N-*.md` exists | dispatch `b-phase` |
 | detect | grill | the user asked to stress-test, no grill record | dispatch `b-grill --mode auto` |
-| detect | present | the user asked to share, no presentation | dispatch `b-present` |
+| detect | present | the user asked to share, no presentation | dispatch `b-blueprint` |
 | detect | run | an incomplete run remains: a quick fix, an unfinished unphased plan, or a ready phased plan with unfinished phases | dispatch one run worker |
 | detect | backlog | every run committed, out-of-plan findings remain | dispatch `b-backlog` |
 | detect | done | every run committed, no out-of-plan findings | stop |

@@ -136,10 +136,10 @@ describe("createActivity lifecycle", () => {
 
 	it("emits a warning notification on fail", () => {
 		const cap = captureUI();
-		const activity = createActivity({ ui: cap.ui, command: "b-kamal-release", clock: fakeClock() });
+		const activity = createActivity({ ui: cap.ui, command: "code-review", clock: fakeClock() });
 		activity.phase("deploy…");
 		activity.fail("deploy failed: timeout");
-		expect(cap.notifies.at(-1)).toEqual(["b-kamal-release: deploy failed: timeout", "warning"]);
+		expect(cap.notifies.at(-1)).toEqual(["code-review: deploy failed: timeout", "warning"]);
 	});
 });
 
@@ -173,7 +173,7 @@ describe("createActivity model ingestion", () => {
 		const clock = fakeClock();
 		const activity = createActivity({
 			ui: cap.ui,
-			command: "buck-loop",
+			command: "code-review",
 			clock,
 			maxActivityLines: 3,
 			maxLineWidth: 5,
@@ -192,7 +192,7 @@ describe("createActivity model ingestion", () => {
 		const clock = fakeClock();
 		const activity = createActivity({
 			ui: cap.ui,
-			command: "buck-loop",
+			command: "code-review",
 			clock,
 			maxActivityLines: 3,
 			maxLineWidth: 4,

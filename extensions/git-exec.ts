@@ -1,7 +1,7 @@
 /**
  * git-exec — shared synchronous git/binary execution for the b-*-improved
  * commands. Consolidates the three byte-identical exec helpers that previously
- * lived in b-commit-improved, b-pr-improved, and b-kamal-release.
+ * lived in b-commit-improved and b-pr-improved.
  */
 
 import { execFileSync } from "node:child_process";

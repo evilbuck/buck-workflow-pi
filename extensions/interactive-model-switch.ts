@@ -1,6 +1,6 @@
 /**
  * Parent-session model switch for interactive Buck commands.
- * `/buck-loop` is not in this table; `choice` stays loop-only.
+ * `choice` and `present` remain unwired historical stage keys with no pinned skill.
  */
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import type { ThinkingLevel } from "@mariozechner/pi-agent-core";
@@ -22,7 +22,7 @@ import { executeWorkflowState, resolveTrustedContext } from "../skills/_shared/s
 export const CONVERSATION_TAIL_MESSAGES = 8;
 export const CONVERSATION_TAIL_CHARS = 12_000;
 
-/** Pinned skill → stage map. `choice` is absent on purpose. */
+/** Pinned skill → stage map. `choice` and `present` are absent on purpose. */
 export const INTERACTIVE_STAGE_BY_SKILL: Readonly<Record<string, BuckStageKey>> = {
   "b-brainstorm": "brainstorm-plan",
   "b-plan": "brainstorm-plan",
@@ -40,8 +40,6 @@ export const INTERACTIVE_STAGE_BY_SKILL: Readonly<Record<string, BuckStageKey>> 
   "b-grill": "grill",
   "b-grill-me": "grill",
   "b-grill-auto": "grill",
-  "b-grill-with-docs": "grill",
-  "b-present": "present",
 };
 
 const SKILL_PREFIXES: readonly (readonly [string, BuckStageKey])[] = Object.entries(

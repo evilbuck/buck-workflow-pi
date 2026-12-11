@@ -62,7 +62,6 @@ invocations on agents that use skill loaders):
 | `/b-iterate` | Quick follow-up fixes, polish, review-loop edits |
 | `/b-review` | Review implementation for correctness and regressions |
 | `/b-save` | Record session history to `.context/memory/` |
-| `/b-present` | Generate async-readable presentation package |
 | `/b-phase` | Break a plan into sequential phases |
 | `/b-grill-me` | Stress-test a plan through structured interviewing |
 | `/git-commit` | Conventional Commits message + commit |

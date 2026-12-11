@@ -52,9 +52,9 @@ A repo-files `.context/<subject>/<logicalName>` path is an optional editable
 projection, not an input.
 
 Roles are `read`, `write`, `save`, and `admin`. Restricted children receive a
-baked role and `workflow_state`, never `sql_memory`. In `/buck-loop`,
-`SQL_MEMORY_URL` only gates whether save requires a verified store receipt.
-The supervisor does not open that variable as a pool.
+baked role and `workflow_state`, never `sql_memory`. In SQL save mode,
+`SQL_MEMORY_URL` only gates whether save requires a verified store receipt;
+no pool is opened from that variable.
 
 Repo-files immutable manifests and revision blobs live under the machine
 identity registry,
@@ -204,7 +204,7 @@ publication evidence by itself.
 
 `publication.ts` is the shared policy for every adapter. Domain terms are in
 [Durable storage](storage/CONTEXT.md). A sealed checkpoint freezes one branch
-snapshot's exact revision ids and hashes. `/buck-loop` seals before the commit
+snapshot's exact revision ids and hashes. The save stage seals before the commit
 stage and binds the resolved resulting OID only after Git verifies it. A failed
 bind leaves the seal private. The publication anchor is the bound OID, never
 creation HEAD. Proof is local `rev-parse` / `merge-base` only: exit 1 means not

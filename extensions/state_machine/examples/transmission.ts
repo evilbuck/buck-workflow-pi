@@ -80,9 +80,9 @@ if (shift.effect) runEffect(shift.effect);
 // ===========================================================================
 // Operator actions (STOP / START / resume) as `manual` edges.
 //
-// A cut-down buck-loop: idle -> working -> done, with blocked for "needs a human"
+// A cut-down long-running job: idle -> working -> done, with blocked for "needs a human"
 // and aborted for STOP. The loop step calls available(facts) every tick and must
-// NOT be offered STOP; the operator's /buck-loop stop names "aborted" directly.
+// NOT be offered STOP; the operator's stop action names "aborted" directly.
 // ===========================================================================
 
 type LoopEffect = { readonly kind: "run-skill" } | { readonly kind: "await-operator"; readonly reason: string };
@@ -117,7 +117,7 @@ const loop = defineMachine<LoopFacts, LoopEffect>()({
     },
     blocked: {
       targets: [
-        // A manual edge can still have a guard. buck-loop's USER_CONFIRMED needs this:
+        // A manual edge can still have a guard. A confirm-before-resume policy needs this:
         // resume goes to reviewing or resolving depending on the facts.
         { name: "working", manual: true, guard: (f) => !f.limitReached, effect: () => ({ kind: "run-skill" }) },
         { name: "aborted", manual: true },

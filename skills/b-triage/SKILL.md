@@ -114,7 +114,7 @@ is always triaged regardless of author.
    may explicitly override via the quick state override below; absent
    that, do not skip this gate.
 4. **Grill (if needed).** If the request needs fleshing out, load
-   `b-grill` (or `b-grill-with-docs` if domain docs exist) a round of
+   `b-grill` (domain-doc challenge on by default) a round of
    questions at a time, sharpening domain terms and updating `CONTEXT.md`
    / ADRs inline as decisions land.
 5. **Apply the outcome:**
