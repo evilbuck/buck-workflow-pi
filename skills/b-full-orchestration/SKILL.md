@@ -15,6 +15,8 @@ The argument is a subject folder, a `plan-*.md`, a `phase-N-*.md`, or the task i
 
 Apply `skills/_shared/subject-resolution.md` when no path is given. Multiple subjects: stop and ask. That is the only selection pause, and it is separate from automatic phase ordering — never re-ask it per phase. Do not ask which phase: every incomplete phase is a run, in dependency order.
 
+To retry a blocked commit, rerun the same subject with an explicit request naming the slice, the failed checkpoint revision from the blocker, and what was corrected. Pass it only to the run for that slice. An old request, stage hint, or ordinary resume cannot authorize retrying a different failure.
+
 ## Procedure
 
 Do not yield between stages or runs. Save and commit are in scope; do not ask before them. A missing subagent tool is a blocker: stop and name it. Do not execute stages inline.
@@ -43,6 +45,7 @@ Do not load SKILL.md. Do not sequence other phases.
 Subject: <subject folder or "none yet">
 Slice: <phase path, plan path, or task>
 Start-stage hint: <stage>
+Commit retry request: <current user request with exact failed checkpoint revision and correction; omit unless requested for this slice>
 Final run: <yes|no>
 Caps: iterate 3, guardrails fixes 2 — reconstruct prior counts from slice evidence;
 a restart does not reset them.
