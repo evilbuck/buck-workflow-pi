@@ -10,6 +10,16 @@ Implement well-defined work using **test-driven development** with the smallest 
 - **standard** (`/b-build`): Follow existing patterns, keep scope tight, write tests first, run appropriate verification.
 - **hard** (`/b-build-hard`): Think through trade-offs before editing, break changes into safe steps, preserve behavior unless change is required, surface risks and migration concerns clearly, run stronger verification.
 
+## Review repairs
+
+When the supervisor supplies `Review repair scope`, use its exact review and iterate references before any plan or phase discovery.
+
+In a standalone build, read the `workflow-artifact:` review token from the invocation when supplied. Use its subject and reviewed slice. Otherwise, after resolving the subject and plan or phase, read that slice's `review-repair-<slice-stem>.md` handoff (kind `review`) as defined by `b-review`. If there is no handoff, or it records a pass, proceed with the normal build. An explicit token must name the current failing handoff. An invalid or superseded token or an adapter error is a blocker. Never infer repair scope from projected files.
+
+For a failing review, use its typed `iterate_ref` (or the supervisor's exact iterate reference) to read the current artifact by subject, kind, and logical name. If the artifact is missing, is not an iterate, or its subject, reviewed slice, or repair route differs from the review, stop before editing and report the mismatch. An omitted `reviewed_slice` matches only a planless review.
+
+After identity matches, a completed artifact with `completed_from` equal to the pinned revision means re-review and stop. Otherwise, if its status is not `active` or its revision ID differs from the pin, report the superseded handoff and stop without changing scope. Match the invocation to the recorded route (`b-build` for standard, `b-build-hard` for hard); if it differs, name the recorded command and stop. Use the verified findings as the implementation scope and the named plan or phase for acceptance. Verify each finding against current work before editing; return a finding-to-evidence mapping and any unresolved findings.
+
 ## Test Strategy
 
 | Test Type | Framework | Use When |
@@ -242,7 +252,7 @@ When you load a plan, also read its linked artifacts:
 
 If you start building without a subject folder (ad-hoc work), **b-save will create one** at session end and consolidate artifacts. You don't need to manage this — just focus on implementation.
 
-If a plan exists, follow its implementation steps and affected files list. If a spec exists, verify the implementation satisfies its requirements.
+For an ordinary build, follow the plan's implementation steps and affected files; verify against the spec when one exists. For a review repair, keep the findings and reviewed slice selected above.
 
 ### User Goal Gate-Check
 
@@ -263,9 +273,7 @@ Whenever you load a plan (top-level or discrete phase), check for a `## User Goa
 
 ## Phased Plan Awareness
 
-If a `plan-*-phases.md` file exists in the subject folder:
-
-An OMP execution session may resume mid-phase. If a phase file is already `status: in-progress`, treat that as the active phase before selecting the first `pending` phase, and check for any active `iterate-*.md` artifact in the same subject folder.
+For ordinary builds with a `plan-*-phases.md` overview, follow the phase-selection steps below. In OMP execution, prefer the `in-progress` phase to the first `pending` phase. A review repair skips these steps: open the recorded slice, regardless of its phase status.
 
 1. **Read it** and identify the current active phase (first non-completed phase in the summary table).
 2. **Read the discrete phase file** linked in the summary table for full implementation details.
@@ -291,7 +299,7 @@ You are in loop mode when the assignment ends with "You are executing nested wor
 
 ### Phase State Updates (Required)
 
-When working on a phased plan with discrete phase files:
+For an ordinary build on a phased plan with discrete phase files, follow these steps. A review repair skips phase-state updates and the next-phase recommendation; keep verification and acceptance on the recorded slice and re-review that slice after the repair.
 
 1. **At start**: Read the phases overview to find the active phase (first non-completed). Read that phase file.
 2. **Mark phase in-progress**: Update the phase file's frontmatter `status: in-progress`.
@@ -343,7 +351,7 @@ When `/b-build` is running inside an OMP execution session, preserve durable sta
 1. If the active plan or phase cannot be completed in this turn, stop at a coherent boundary.
 2. For phased plans, leave the phase file `status: in-progress` and keep acceptance criteria unchecked until verified.
 3. Run `/b-save` to consolidate memory and draft commits, then `/b-commit` before yielding so memory, draft commit text, and artifact state are recoverable.
-4. On the next turn, re-read the phases overview, the `in-progress` phase file, and any active `iterate-*.md` artifact before editing.
+4. On the next turn, re-read the phases overview and the `in-progress` phase file, or the retained review scope for a review repair.
 5. Do not yield after a source change unless `/b-save` has written durable state.
 
 ## Escalation
@@ -354,6 +362,7 @@ When `/b-build` is running inside an OMP execution session, preserve durable sta
 ## Closeout
 
 1. **Verification** — confirm the changes work. For code-touching work, the project's deterministic check contract (`/b-guardrails-check`) is the closeout gate; an ad-hoc `npx vitest run` / `npx playwright test` is the TDD inner-loop proof, not the closeout proof. Keep those commands as the inner-loop examples in `### 2. Red Phase` / `### 3. Green Phase` — the contract is what closes the implementation. Docs-only sessions skip the contract with one line of explanation.
+   - **Review repair closeout:** after every named finding and required check is verified, complete the exact iterate revision through `workflow_state`. Condition the write on the selected revision, preserve findings and metadata, and set `status: completed`, `completed_from` to the selected revision ID, and `completed` and `updated` to the completion date. Read back and return the exact new revision before recommending re-review. If the revision changed, revalidate rather than overwriting it. Leave unresolved repairs active. When the supervisor owns bookkeeping, return the evidence for its conditional write.
 2. **Acceptance wrap-up** — this is the only writer of `[ ]` → `[x]`, and it runs before you yield a completed build. In loop mode skip this step: write the `## Acceptance evidence` section instead and the supervisor runs this wrap-up (see **Loop Mode**).
    - Collect still-open criteria. Phased: unchecked `acceptance_criteria` items on the active phase file. Unphased: unchecked lines under the plan's `## Acceptance criteria`. Skip a file with no list. Do not invent one. If none are open, do not call Jev.
    - Otherwise make one `jev` tool call. One `noul` per open criterion, same `state`. Do not pass a model override. Question ids are not sent to the model, so the criterion text goes in `instructions`.
