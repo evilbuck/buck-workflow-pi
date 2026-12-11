@@ -373,10 +373,12 @@ export async function openStore(cwd: string, selection: ResolvedStorageConfig, p
     const contextRoot = join(cwd, ".context");
     // Editable bodies remain Git-portable; immutable authority stays machine-private.
     if (!options.readOnly) await mkdir(manifestRoot, { recursive: true });
-    return { store: new RepoFilesStorageStore({ contextRoot, manifestRoot, migrationBranchId: options.migrationBranchId }), close: () => {} };
+    const store = new RepoFilesStorageStore({ contextRoot, manifestRoot, migrationBranchId: options.migrationBranchId });
+    return { store, close: () => store.close() };
   }
   if (storage.adapter === "external-files") {
-    return { store: new ExternalFilesStorageStore({ projectKey: selection.projectKey ?? projectKey, ...(storage.root ? { root: storage.root } : {}) }), close: () => {} };
+    const store = new ExternalFilesStorageStore({ projectKey: selection.projectKey ?? projectKey, ...(storage.root ? { root: storage.root } : {}) });
+    return { store, close: () => store.close() };
   }
   if (storage.adapter === "sqlite") {
     if (!storage.database) throw new Error("SQLite storage requires a database path");

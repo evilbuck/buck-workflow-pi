@@ -50,6 +50,8 @@ Start each replacement checkpoint from fresh preparation. Do not copy a retired 
 
 ## Verify before return
 
+Load and apply the discovered `b-proof-of-done` skill at delegated handoff: independently resolve cited evidence in the intended checkout or artifact revision before accepting a worker's result. An already-ticked box, a green guardrail alone, or a second model agreeing is not proof.
+
 - The retained `review` revision reads back and its fingerprint still matches the slice.
 - In-plan issues are gone, or the run is blocked at a reconstructed cap.
 - The save evidence the save skill names was re-read.

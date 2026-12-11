@@ -87,8 +87,9 @@
     }
   },
   "scripts": {
-    "test": "bun run test:vitest && bun run test:bun && bun run test:sqlite-runtime",
+    "test": "bun run test:vitest && bun run test:bundled && bun run test:bun && bun run test:sqlite-runtime",
     "test:vitest": "bun --bun vitest run",
+    "test:bundled": "bun --bun vitest run --config vitest.bundled.config.ts",
     "test:bun": "bun test skills/b-memory-import/scripts/import-context-memory.test.ts skills/b-auto-fix/scripts/auto-fix.test.ts skills/pack-self-contained-html-reports/scripts/pack.test.ts",
     "test:sqlite-runtime": "bun skills/_shared/storage/sqlite-runtime-smoke.ts",
     "test:ui": "bun --bun vitest --ui",

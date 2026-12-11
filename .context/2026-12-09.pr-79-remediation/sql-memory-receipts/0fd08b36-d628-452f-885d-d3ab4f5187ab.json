@@ -1,0 +1,12 @@
+{
+  "attemptId": "0fd08b36-d628-452f-885d-d3ab4f5187ab",
+  "runId": "run-19d46b0f-af11-42a8-8cf0-d1b091139cac",
+  "subject": "2026-12-09.pr-79-remediation",
+  "project": "git@github.com:evilbuck/buck-workflow-pi.git",
+  "phase": null,
+  "receiptRel": ".context/2026-12-09.pr-79-remediation/sql-memory-receipts/0fd08b36-d628-452f-885d-d3ab4f5187ab.json",
+  "ids": [],
+  "kind": "no-fact",
+  "probed": true,
+  "completed": true
+}

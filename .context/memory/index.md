@@ -1,3 +1,7 @@
+- 2026-12-09 — [PR 79 remediation Phase 1: proof-of-done routes and bundle parity](pr-79-remediation-2026-12-09.md) — `active`
+
+  - 2026-12-09 | `pr-79-remediation-2026-12-09.md` | domains: [implementation, docs, workflow] | topics: [b-proof-of-done, b-build, b-review, bundle-parity, pr-79, turn-memory] | status: active
+
 - 2026-11-19 — [fix-pr #74: save recovery, installer detection, and review accuracy](fix-pr-74-2026-11-19.md) — `review_pending` (3 fix loops; checks green @ 575f7b1; no independent re-review on that SHA)
 
   - 2026-11-19 | `fix-pr-74-2026-11-19.md` | domains: [tooling, testing, storage] | topics: [fix-pr, pr-74, coderabbit, b-save, guardrails] | status: review_pending
