@@ -40,9 +40,11 @@ Under Pi/OMP with `extensions/b-commit-improved/index.ts` loaded, `/b-commit-imp
 
 ## Scoped orchestration commit
 
-When the caller supplies `Commit scope`, use the named disposable detached worktree and checkpoint. Verify the target branch is eligible, the scratch checkout is detached at the expected parent, and `git write-tree` matches the expected tree. Bypass draft discovery, cleanup, staging, and amend. With `--dry-run`, preview the prepared selection and message, then stop without committing. Otherwise run normal `git commit` in the scratch checkout with hooks enabled.
+When the caller supplies `Commit scope`, use the checkpoint's disposable scratch checkout. Verify the target branch is eligible and the scratch checkout is at the expected parent in the recorded mode: detached, or the target-named branch in a separate local scratch repository. With `--dry-run`, preview the selection and message and stop without committing.
 
-Before returning a verified SHA, require the commit to have exactly the expected single parent and tree. Read its final message (`git show -s --format=%B <sha>`) and apply the Safety Rules to the full message, including any changes introduced by hooks. On any mismatch return the detached SHA and what failed. Do not amend or promote. The supervisor independently checks the same criteria before promotion and reconciles the live index. Standalone calls use the procedure below.
+Use the project's documented setup to install any hook dependencies in the scratch checkout before committing. Use the repository's normal hook configuration; do not bypass hooks or run them against the live index. Verify that setup left the prepared tree and tracked working files unchanged, including that `git write-tree` still matches the checkpoint. If setup cannot reproduce the normal hook environment, report the missing prerequisite. Bypass draft discovery, cleanup, staging, and amend. Run normal `git commit` in the scratch checkout with hooks enabled.
+
+Before returning a verified SHA, require the commit to have exactly the expected single parent and tree. Read its final message (`git show -s --format=%B <sha>`) and apply the Safety Rules to the full message, including changes introduced by hooks. On a mismatch, return the scratch SHA and failed check; for a tree mismatch, include the paths changed by hooks. Keep the candidate unpublished for the supervisor's recovery procedure. Do not amend or promote. Standalone calls use the procedure below.
 
 ## Procedure
 

@@ -127,7 +127,7 @@ XState `/b-flow` was unwired 2026-06-01 and deleted 2026-09-20. The lesson stand
 
 **Pi/OMP primitive**: Prompt command (`prompts/b-full-orchestration.md`, `commands/b-full-orchestration.md`) + skill (`skills/b-full-orchestration/SKILL.md`).
 
-**Machine**: The skill's stage map is the transition table. The orchestrator steps the outer machine. Each phase, or the unphased plan, is one run of the inner machine. No extension steps it. Repair dispatch follows the current review's recorded workflow. A completed run is recognized by a reachable commit with the exact parent and tree in its retained checkpoint. The commit worker verifies the candidate in a detached worktree before the supervisor advances the branch and updates only committed paths in the live index. A conflicting staged entry at a candidate path blocks promotion.
+**Machine**: The skill's stage map is the transition table. Each phase or unphased plan is one run. Repair dispatch follows the current review's recorded workflow. A completed run requires a reachable commit with the exact parent and tree recorded in its retained checkpoint. The worker verifies the commit in an isolated scratch checkout with normal hooks before the supervisor advances the branch and updates only committed paths in the live index. Conflicting staging at a candidate path blocks promotion.
 
 **Invocation**: `/b-full-orchestration [subject|plan|phase|task]`. Empty arguments use current context.
 
@@ -1354,7 +1354,7 @@ for the operator sequence.
 
 **Pi/OMP primitive**: Prompt command (`prompts/b-review.md` in Pi, `commands/b-review.md` symlink in OMP)
 
-**Important**: `b-review` is **read-only**. It should not modify files.
+**Important**: `b-review` leaves implementation files unchanged. It may retain review and iterate records; the repo-files adapter also writes their checkout projections.
 
 **Use After**:
 - `/b-build` — standard implementation review

@@ -271,9 +271,7 @@ Whenever you load a plan (top-level or discrete phase), check for a `## User Goa
 
 ## Phased Plan Awareness
 
-If a `plan-*-phases.md` file exists in the subject folder:
-
-For an ordinary build in an OMP execution session, resume an `in-progress` phase before selecting the first `pending` phase. A review repair uses its recorded slice instead.
+For ordinary builds with a `plan-*-phases.md` overview, follow the phase-selection steps below. In OMP execution, prefer the `in-progress` phase to the first `pending` phase. A review repair skips these steps: open the recorded slice, regardless of its phase status.
 
 1. **Read it** and identify the current active phase (first non-completed phase in the summary table).
 2. **Read the discrete phase file** linked in the summary table for full implementation details.
@@ -299,7 +297,7 @@ You are in loop mode when the assignment ends with "You are executing nested wor
 
 ### Phase State Updates (Required)
 
-When working on a phased plan with discrete phase files:
+For an ordinary build on a phased plan with discrete phase files, follow these steps. A review repair skips phase-state updates and the next-phase recommendation; keep verification and acceptance on the recorded slice and re-review that slice after the repair.
 
 1. **At start**: Read the phases overview to find the active phase (first non-completed). Read that phase file.
 2. **Mark phase in-progress**: Update the phase file's frontmatter `status: in-progress`.

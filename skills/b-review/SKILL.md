@@ -384,7 +384,7 @@ Suggested next step
 
 This branch also covers **pass with out-of-plan follow-up** — the plan's own work is complete and correct, but review found new scope. Do **not** write an `iterate-*.md`. List out-of-plan issues in the conditional user-facing report (below), and recommend closing the accepted work (`/b-save` → `/b-commit`), then a follow-up `/b-plan` → `/b-build`.
 
-On a standalone pass, replace any previous repair handoff for this slice with a passing revision that has no repair reference. Read back the revision before reporting a pass. See **Standalone handoff** for the artifact identity.
+On a standalone pass, replace a prior repair handoff for the resolved subject and slice with a passing revision that has no repair reference. Read back that write before reporting the pass. If there is no resolved subject or no prior handoff, report the pass without creating a record. See **Standalone handoff** for the artifact identity.
 
 ### When review finds in-plan issues needing iteration:
 
