@@ -27,7 +27,7 @@ Stage arguments: <preserved arguments from the resolution table, or "none">
 Difficulty: <standard | hard — b-build only; pass hard for b-build-hard; omit otherwise>
 Commit scope: <slice checkpoint and disposable detached worktree — b-commit only; omit otherwise>
 Review repair scope: <exact review and iterate revisions and the in-plan findings; omit outside review repairs>
-Interrupted repair: <exact iterate revision to recheck — b-review only; omit otherwise>
+Interrupted repair: <typed iterate reference and its recorded findings to recheck — b-review only; omit otherwise>
 Guardrails repair scope: <failed gate evidence, affected slice, and exact iterate revision only if applicable; omit outside guardrails repairs>
 Decision authority: an approved slice needs no routine reapproval. Return a material
 unanswered question to the supervisor with your partial state — do not guess or wait invisibly.
@@ -68,7 +68,8 @@ A run is the first incomplete phase in dependency order, the whole unphased plan
 | from | to | guard | effect | cap |
 |---|---|---|---|---|
 | enter | returned | verified completion for this exact slice (see Completion) | return | |
-| enter | commit | the exact slice has an unfinished commit checkpoint | run the commit effect from that checkpoint before any other stage |
+| enter | review | the exact slice has a verified unfinished, non-retired checkpoint, the named branch still points to its expected parent, and its review fingerprint is stale | retire the unpublished checkpoint, then dispatch `b-review` |
+| enter | commit | the exact slice has an unfinished, non-retired commit checkpoint | resume the commit effect; if already promoted, reconcile only |
 | enter | review | implementation or prior review evidence exists, and no review is current | start at `b-review`; pass any interrupted repair's findings to the review worker | |
 | enter | review | a current legacy failing review predates the repair-route field | refresh with `b-review` | |
 | enter | review | the current failing review has a verified completed repair | start at `b-review` | |
@@ -85,7 +86,7 @@ A run is the first incomplete phase in dependency order, the whole unphased plan
 | enter | guardrails | current review pass, doc gates clear, code touched, not docs-only, guardrails not passed | start at `b-guardrails-check` | |
 | enter | save | current review pass, gates clear, no current save evidence | start at `b-save` | |
 | enter | closeout | current review pass, final plan-backed run, saved, subject closure pending | run `close-verified` | |
-| enter | commit | current review pass, gates clear, saved, closure verified or not required, no commit checkpoint | run the commit effect | |
+| enter | commit | current review pass, gates clear, saved, closure verified or not required, no unfinished non-retired checkpoint | run the commit effect | |
 | enter | blocked | no true row | stop, name the missing proof | |
 | build | review | implementation verified | dispatch `b-review` | |
 | buildHard | review | implementation verified | dispatch `b-review` | |
@@ -141,6 +142,7 @@ These illustrate the tables; the tables decide. Each names the observed next sta
 2. **Two dependent phases; restart after phase 1's clean review.** Phase 1's run re-enters past `review`: the retained pass is current, fingerprint unchanged, so no re-review; downstream effects complete and phase 1 commits as the new tip; the outer machine then starts phase 2. In a separate trial, edit reviewed content without moving `HEAD`: the fingerprint differs, `enter → review` fires, and the old pass cannot advance.
 3. **Final unphased plan; restart after save.** Saved with closure pending → the next effect is `close-verified`, not commit. An open criterion blocks plan completion and the commit both. With unrelated work staged, the detached commit and path-scoped reconciliation preserve those entries. A conflicting staged entry at a candidate path blocks promotion.
 4. **Restart during commit.** A saved slice with no checkpoint prepares one. If the prepared scratch tip still equals the expected parent, dispatch the commit worker there. If it already contains the valid candidate or the verified SHA was retained before the branch moved, resume that commit without re-running hooks. If the target branch already points to the verified SHA, reconcile the index only. A different branch tip or conflicting staged entry blocks.
+   If the branch still points at the expected parent and the reviewed files changed, retire the unpublished checkpoint and refresh the review. Recheck save and closure evidence before preparing any replacement.
 5. **Restart during repair.** A repair edits files before it can close its iterate revision. The changed fingerprint routes to review, not to another repair. A verified pass that checks the old findings closes the still-current iterate revision before save; a failing review supplies its own repair evidence.
 
 ## orchestration.md

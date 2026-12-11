@@ -9,7 +9,9 @@ Handle quick follow-up fixes, polish, and review-loop edits.
 
 ## Subject Resolution
 
-If a standalone invocation supplies the `workflow-artifact:` review token from `b-review`, verify it is the current failing handoff and records `b-iterate`. Read its exact iterate token. If a verified completion revision succeeded it, recommend re-review. Otherwise require the named iterate revision to still be active and current, with the matching subject, slice, and route. Use those findings without rediscovery. Invalid or superseded evidence blocks repair.
+For a standalone invocation, read the exact `workflow-artifact:` review token if supplied. Otherwise, after resolving the subject and slice, read that slice's `review-repair-<slice-stem>.md` handoff as defined by `b-review`. An explicit token must name the current failing handoff. With a passing handoff, proceed only with an explicit inline task. Invalid or superseded evidence blocks repair.
+
+For a failing handoff, read the current iterate artifact by its recorded subject, kind, and logical name. If it is completed and `completed_from` matches the handoff's iterate revision, recommend re-review. Otherwise require that exact revision to be current and active, and verify its subject, slice, and route. If the route is not `b-iterate`, show the recorded command with the review token and stop. Use the verified findings without rediscovering artifacts or falling back to an inline task.
 
 Without a handoff token, follow the shared protocol at `skills/_shared/subject-resolution.md`.
 If the protocol resolves a subject, use it for all downstream artifact discovery.
@@ -18,7 +20,7 @@ When the supervisor supplies a review repair scope, read the exact iterate revis
 
 When the supervisor supplies a guardrails repair scope, use the named failed gate and slice. Read an iterate revision only if the supervisor explicitly supplies one.
 
-With neither an explicit artifact nor a scoped repair, list visible iterate artifacts for the resolved subject (`workflow_state` `list` with `kind: iterate`, following pagination). Consider current active revisions for the selected slice whose route is `b-iterate` or is absent on a legacy artifact. If the slice has a standalone review handoff, consider only the exact revision it still references. Use a sole match or ask which one to use if several apply. If none matches, proceed from a sufficient inline task. An adapter error blocks discovery; checkout files are optional projections. Verify the selected findings still apply before editing.
+When there is no handoff, explicit artifact, or scoped repair, list visible iterate artifacts for the resolved subject (`workflow_state` `list` with `kind: iterate`, following pagination). Consider current active revisions for the selected slice whose route is `b-iterate` or is absent on a legacy artifact. Use a sole match or ask which one to use if several apply. If none matches, proceed from a sufficient inline task. An adapter error blocks discovery; checkout files are optional projections. Verify the selected findings still apply before editing.
 
 For plan-backed iterations, use the artifact's `reviewed_slice` when it is present. For a legacy artifact with no slice, use its plan context and, in an OMP execution session, check for an in-progress phase for that plan. Follow the selected artifact's issues in priority order (Critical → Warnings).
 
@@ -59,7 +61,7 @@ At COMPLETION:
 ## Closeout
 
 After completing iteration:
-1. **Complete the selected iteration** — if an iterate artifact was used and its findings are verified, write a new revision of the same iterate artifact through `workflow_state` using the selected revision as the expected predecessor. Preserve its findings and metadata. Set `status: completed`, `completed: YYYY-MM-DD`, and `updated: YYYY-MM-DD`. Read back the exact new revision and return it. If the current revision changed during repair, revalidate against that revision before updating it.
+1. **Complete the selected iteration** — if an iterate artifact was used and its findings are verified, write a new revision of the same artifact through `workflow_state`, conditioned on the selected revision. Preserve findings and metadata. Set `status: completed`, `completed_from` to the selected revision ID, and `completed` and `updated` to the completion date. Read back and return the new revision. If the current revision changed during repair, revalidate before updating it.
 2. **Changed files** — list what was modified
 3. **Verification** — confirm the fixes work
 4. **Draft commit message** — write the draft to the active subject folder (e.g. `.context/YYYY-MM-DD.subject/draft-commit.md`). If no subject folder exists yet, write to `.context/draft-commit.md` at the root. If the scope is the same as the original build's commit, update the existing draft rather than creating a new one. Replace `$TITLE` with a Conventional Commits subject; replace `$BODY` with why. Do not leave angle-bracket hints in the file.
