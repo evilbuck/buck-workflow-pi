@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -7,71 +7,6 @@ import { spawnSync } from "node:child_process";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pluginRoot = join(repoRoot, "plugins", "buck-workflow");
-/**
- * Curated bundle specification. `plugins/buck-workflow/skills/` is a
- * deliberately physical, self-contained Codex release bundle — never a
- * symlink to the canonical tree.
- *
- * - `canonicalCopies` are physical copies of the same-named canonical skill
- *   directories. Synchronize release copies when changing their source.
- *   Validate packaged runtime behavior rather than asserting copied source text.
- * - `codexOnly` skills exist only in the bundle (no canonical twin) and are
- *   the sole sanctioned divergence.
- */
-const curatedBundle = {
-  canonicalCopies: [
-    "_shared",
-    "b-backlog",
-    "b-brainstorm",
-    "b-build",
-    "b-docs",
-    "b-explore",
-    "b-fix-rebase-conflict",
-    "b-grill",
-    "b-guardrails-check",
-    "b-init-factory",
-    "b-init-guardrails",
-    "b-iterate",
-    "b-phase",
-    "b-plan",
-    "b-pr",
-    "b-proof-of-done",
-    "b-research",
-    "b-review",
-    "b-save",
-    "code-review",
-    "codebase-design",
-    "fix-pr",
-    "git-commit",
-    "pack-self-contained-html-reports",
-    "skill-explainer",
-  ],
-  codexOnly: ["b-build-hard", "b-commit"],
-};
-
-const bundledSkills = [
-  ...curatedBundle.canonicalCopies,
-  ...curatedBundle.codexOnly,
-];
-
-
-describe("curated bundle specification", () => {
-  it("bundle directory set exactly equals the declared inventory", () => {
-    const actual = readdirSync(join(pluginRoot, "skills"), { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name)
-      .sort();
-    expect(actual).toEqual([...bundledSkills].sort());
-  });
-
-  it("codex-only skills have no canonical twin under skills/", () => {
-    for (const name of curatedBundle.codexOnly) {
-      expect(existsSync(join(repoRoot, "skills", name))).toBe(false);
-    }
-  });
-
-});
-
 describe("Buck Workflow Codex plugin", () => {
   it("has a marketplace entry that resolves to the plugin bundle", () => {
     const marketplace = JSON.parse(
@@ -115,14 +50,6 @@ describe("Buck Workflow Codex plugin", () => {
     expect(existsSync(join(pluginRoot, "extensions"))).toBe(false);
     const loaded = await canonical.loadSqlSave();
     expect(typeof loaded.withSaveStore).toBe("function");
-  });
-
-  it("includes every curated workflow and no runtime extension bundle", () => {
-    for (const skill of bundledSkills) {
-      expect(existsSync(join(pluginRoot, "skills", skill, "SKILL.md"))).toBe(true);
-    }
-
-    expect(existsSync(join(pluginRoot, "extensions"))).toBe(false);
   });
 
   it("builds one pinned inline-review payload from the bundled CLI without contacting GitHub", () => {

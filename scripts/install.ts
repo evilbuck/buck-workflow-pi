@@ -7,7 +7,7 @@
  * + skill/command trees into each harness's expected locations.
  *
  * Usage:
- *   buck-workflow install [--dry-run] [--force] [--source <path>] [--harness <id>...] [--list] [--verify]
+ *   buck-workflow [--extras] [--dry-run] [--force] [--source <path>] [--harness <id,...>] [--list] [--verify]
  */
 
 import {
@@ -18,7 +18,9 @@ import {
   unlinkSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   realpathSync,
+  statSync,
   type Stats,
 } from "node:fs";
 import { join, dirname, basename, resolve, isAbsolute, sep } from "node:path";
@@ -64,6 +66,7 @@ interface SurfaceItem {
   dest: string;
   src?: string;
   relPath?: string;
+  optIn?: boolean;
   note?: string;
 }
 
@@ -86,6 +89,7 @@ export interface InstallOptions {
   home?: string;
   dryRun?: boolean;
   force?: boolean;
+  extras?: boolean;
   harnessIds?: string[] | null;
 }
 
@@ -102,12 +106,14 @@ export interface InstallResultRow {
 export interface InstallResult {
   results: InstallResultRow[];
   unknownIds: string[];
+  sourceError?: string;
   exitCode: number;
 }
 
 export interface VerifyOptions {
   source?: string;
   home?: string;
+  extras?: boolean;
   harnessIds?: string[] | null;
 }
 
@@ -124,12 +130,14 @@ export interface VerifyResult {
   results: VerifyResultRow[];
   roots: string[];
   unknownIds: string[];
+  sourceError?: string;
   exitCode: number;
 }
 
 export interface InstallArgs {
   dryRun: boolean;
   force: boolean;
+  extras: boolean;
   source: string | null;
   harnessIds: string[] | null;
   list: boolean;
@@ -510,12 +518,73 @@ function enumerateExtraItems(
   return items;
 }
 
+type ExtraCatalog = { skills: string[]; prompts: string[] };
+
+function isExtraSurface(src: string): src is keyof ExtraCatalog {
+  return src === "skills" || src === "prompts";
+}
+
+function isExtraName(name: unknown): name is string {
+  return typeof name === "string" && /^[\w-]+$/.test(name);
+}
+
+function readExtraCatalog(path: string): ExtraCatalog {
+  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  const skills: unknown = Array.isArray(manifest?.extras)
+    ? manifest.extras.map((entry: { id?: unknown } | null) => entry?.id)
+    : null;
+  const prompts = manifest?.extra_prompts;
+  if (!Array.isArray(skills) || !skills.every(isExtraName) ||
+      !prompts || typeof prompts !== "object" || Array.isArray(prompts)) {
+    throw new Error("expected extras skill IDs and an extra_prompts catalog");
+  }
+  const promptIds = Object.keys(prompts);
+  if (!promptIds.every(isExtraName)) throw new Error("invalid extra prompt ID");
+  return { skills, prompts: promptIds.map((id) => `${id}.md`) };
+}
+
+function optInPayloadError(path: string): string | undefined {
+  try {
+    if (statSync(path).isFile()) return undefined;
+  } catch (err) {
+    return `Invalid extra payload ${path}: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  return `Invalid extra payload ${path}: expected a file`;
+}
+
+function preflightExtras(items: SurfaceItem[]): string | undefined {
+  const checked = new Set<string>();
+  for (const { optIn, src, surface } of items) {
+    if (!optIn || !src || checked.has(src)) continue;
+    const error = optInPayloadError(surface === "skills" ? join(src, "SKILL.md") : src);
+    if (error) return error;
+    checked.add(src);
+  }
+}
+
+function enumerateDirectoryItems(
+  harness: string,
+  surface: string,
+  source: string,
+  sourceDir: string,
+  destBase: string,
+): SurfaceItem[] {
+  const srcBase = join(source, sourceDir);
+  const names = surface === "commands"
+    ? readdirSync(srcBase).filter((name) => name.endsWith(".md"))
+    : readdirSync(srcBase, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => name);
+  return names.map((name) => ({
+    harness, surface, src: join(srcBase, name), dest: join(destBase, name), relPath: join(sourceDir, name),
+  }));
+}
+
 function enumerateSurfaceItems(
   harnessId: string,
   surfaceName: string,
   surface: HarnessSurface,
   source: string,
   home: string,
+  catalog: ExtraCatalog | undefined,
 ): SurfaceItem[] {
   const srcBase = join(source, surface.src);
   const destBase = join(home, surface.dest);
@@ -531,34 +600,22 @@ function enumerateSurfaceItems(
     }];
   }
 
-  if (!existsSync(srcBase)) {
-    return [{
-      harness: harnessId,
-      surface: surfaceName,
-      dest: destBase,
-      note: `Source dir missing: ${srcBase}`,
-    }];
+  const hasCore = existsSync(srcBase);
+  const items = hasCore
+    ? enumerateDirectoryItems(harnessId, surfaceName, source, surface.src, destBase)
+    : [{ harness: harnessId, surface: surfaceName, dest: destBase, note: `Source dir missing: ${srcBase}` }];
+  if (hasCore) items.push(...enumerateExtraItems(harnessId, surfaceName, surface.extra, source, destBase));
+  if (!catalog || !isExtraSurface(surface.src)) return items;
+
+  const occupied = new Set(items.map(({ dest }) => dest));
+  for (const name of catalog[surface.src]) {
+    const dest = join(destBase, name);
+    if (occupied.has(dest)) continue;
+    const relPath = join("extras", surface.src, name);
+    items.push({ harness: harnessId, surface: surfaceName, dest, relPath, src: resolve(source, relPath), optIn: true });
+    occupied.add(dest);
   }
-
-  // commands: each .md file → one symlink. skills: each subdirectory.
-  const names =
-    surfaceName === "commands"
-      ? readdirSync(srcBase).filter((f) => f.endsWith(".md"))
-      : readdirSync(srcBase, { withFileTypes: true })
-          .filter((d) => d.isDirectory())
-          .map((d) => d.name);
-
-  const items: SurfaceItem[] = names.map((name) => ({
-    harness: harnessId,
-    surface: surfaceName,
-    src: join(srcBase, name),
-    dest: join(destBase, name),
-    relPath: join(surface.src, name),
-  }));
-
-  return items.concat(
-    enumerateExtraItems(harnessId, surfaceName, surface.extra, source, destBase),
-  );
+  return items;
 }
 
 /**
@@ -569,16 +626,26 @@ function enumerateSurfaceItems(
  * Items carrying `note` are informational only (a harness with no global
  * surfaces, or a missing source directory) — they have no destination state.
  *
- * @param {{ source: string, home: string, harnessIds?: string[]|null }} opts
- * @returns {{ detectedCount: number, unknownIds: string[], items: Array<{ harness: string, surface: string, dest: string, src?: string, relPath?: string, note?: string }> }}
+ * @param opts - Source, target home, harness selection and opt-in extras.
+ * @returns Target list, or a source error before any links can be changed.
  */
-function enumerateSurfaces({ source, home, harnessIds = null }: {
-  source: string;
-  home: string;
-  harnessIds?: string[] | null;
-}): { detectedCount: number; unknownIds: string[]; items: SurfaceItem[] } {
+function enumerateSurfaces({
+  source, home, harnessIds = null, extras = false,
+}: VerifyOptions & { source: string; home: string }): {
+  detectedCount: number; unknownIds: string[]; items: SurfaceItem[]; sourceError?: string;
+} {
   const { harnesses, unknownIds } = selectHarnesses(home, harnessIds);
   if (unknownIds.length > 0) return { detectedCount: 0, unknownIds, items: [] };
+
+  let catalog: ExtraCatalog | undefined;
+  if (extras && harnesses.some(({ surfaces }) => Object.values(surfaces).some(({ src }) => isExtraSurface(src)))) {
+    const path = join(source, "skills", "manifest.json");
+    try {
+      catalog = readExtraCatalog(path);
+    } catch (err) {
+      return { detectedCount: harnesses.length, unknownIds, items: [], sourceError: `Invalid extras manifest ${path}: ${String(err)}` };
+    }
+  }
 
   const items: SurfaceItem[] = [];
 
@@ -596,11 +663,13 @@ function enumerateSurfaces({ source, home, harnessIds = null }: {
 
     for (const [surfaceName, surface] of Object.entries(harness.surfaces)) {
       items.push(
-        ...enumerateSurfaceItems(harness.id, surfaceName, surface, source, home),
+        ...enumerateSurfaceItems(harness.id, surfaceName, surface, source, home, catalog),
       );
     }
   }
 
+  const sourceError = catalog && preflightExtras(items);
+  if (sourceError) return { detectedCount: harnesses.length, unknownIds, items: [], sourceError };
   return { detectedCount: harnesses.length, unknownIds, items };
 }
 
@@ -611,17 +680,20 @@ function enumerateSurfaces({ source, home, harnessIds = null }: {
 /**
  * Run the full install.
  *
- * @param {{ source?: string, home?: string, dryRun?: boolean, force?: boolean, harnessIds?: string[]|null }} opts
- * @returns {{ results: Array<{ harness: string, surface: string, dest: string, action: string, message: string, crossRoot?: boolean, oldRoot?: string }>, unknownIds: string[], exitCode: number }}
+ * @param opts - Source, target home, harness selection and install flags.
+ * @returns Install results or source error.
  */
 export function install({
   source = REPO_ROOT,
   home = homedir(),
   dryRun = false,
   force = false,
+  extras = false,
   harnessIds = null,
 }: InstallOptions = {}): InstallResult {
-  const { detectedCount, unknownIds, items } = enumerateSurfaces({ source, home, harnessIds });
+  const { detectedCount, unknownIds, items, sourceError } = enumerateSurfaces({ source, home, harnessIds, extras });
+
+  if (sourceError) return { results: [], unknownIds, exitCode: 1, sourceError };
 
   if (unknownIds.length > 0 || detectedCount === 0) {
     return {
@@ -682,89 +754,64 @@ export function install({
 // verifySurfaces
 // ---------------------------------------------------------------------------
 
+function verifyDestination(item: SurfaceItem, source: string): Pick<VerifyResultRow, "target" | "state" | "root"> {
+  let stat: Stats;
+  try {
+    stat = lstatSync(item.dest);
+  } catch {
+    return { state: "missing", target: null, root: null };
+  }
+  if (!stat.isSymbolicLink()) return { state: "real-file", target: null, root: null };
+
+  const target = resolve(dirname(item.dest), readlinkSync(item.dest));
+  if (!existsSync(target)) return { state: "dangling", target, root: inferSourceRoot(target, item.relPath) };
+  if (!isInsideRoot(target, source)) return { state: "linked-elsewhere", target, root: inferSourceRoot(target, item.relPath) };
+  const state = item.optIn && target !== item.src ? "wrong-target" : "linked-here";
+  return { state, target, root: resolve(source) };
+}
+
 /**
  * Report what each managed destination actually resolves to. Read-only: it
  * never links, never creates a parent directory.
  *
  * States: `linked-here` (symlink inside `source`), `linked-elsewhere`
  * (symlink into a different checkout), `dangling` (target gone), `real-file`
- * (a copy), `missing` (nothing installed).
+ * (a copy), `missing` (nothing installed), `wrong-target` (an opt-in link
+ * pointing at another item in this checkout). Missing core links remain
+ * informational; missing opted-in links fail verification.
  *
- * @param {{ source?: string, home?: string, harnessIds?: string[]|null }} opts
- * @returns {{ results: Array<{ harness: string, surface: string, dest: string, target: string|null, state: string, root: string|null }>, roots: string[], unknownIds: string[], exitCode: number }}
+ * @param opts - Source, target home, harness selection and opt-in extras.
+ * @returns Destination report or source error.
  */
 export function verifySurfaces({
   source = REPO_ROOT,
   home = homedir(),
+  extras = false,
   harnessIds = null,
 }: VerifyOptions = {}): VerifyResult {
-  const { detectedCount, unknownIds, items } = enumerateSurfaces({ source, home, harnessIds });
+  const { detectedCount, unknownIds, items, sourceError } = enumerateSurfaces({ source, home, harnessIds, extras });
+
+  if (sourceError) return { results: [], roots: [], unknownIds, exitCode: 1, sourceError };
 
   if (unknownIds.length > 0 || detectedCount === 0) {
     return { results: [], roots: [], unknownIds, exitCode: 1 };
   }
 
   const results: VerifyResultRow[] = [];
-  const roots: string[] = [];
+  const roots = new Set<string>();
+  let broken = false;
 
   for (const item of items) {
     if (item.note) continue;
 
-    let stat: Stats | null = null;
-    try {
-      stat = lstatSync(item.dest);
-    } catch {
-      stat = null;
-    }
-
-    let state: string;
-    let target: string | null = null;
-    let root: string | null = null;
-
-    if (stat === null) {
-      state = "missing";
-    } else if (stat.isSymbolicLink()) {
-      const raw = readlinkSync(item.dest);
-      target = isAbsolute(raw) ? raw : resolve(dirname(item.dest), raw);
-      if (!existsSync(target)) {
-        state = "dangling";
-        root = inferSourceRoot(target, item.relPath);
-      } else if (isInsideRoot(target, source)) {
-        state = "linked-here";
-        root = resolve(source);
-      } else {
-        state = "linked-elsewhere";
-        root = inferSourceRoot(target, item.relPath);
-      }
-    } else {
-      state = "real-file";
-    }
-
-    if (
-      (state === "linked-here" || state === "linked-elsewhere") &&
-      root !== null && !roots.includes(root)
-    ) {
-      roots.push(root);
-    }
-
-    results.push({
-      harness: item.harness,
-      surface: item.surface,
-      dest: item.dest,
-      target,
-      state,
-      root,
-    });
+    const destination = verifyDestination(item, source);
+    const { state, root } = destination;
+    if (root !== null && state !== "dangling") roots.add(root);
+    if (state !== "linked-here" && (state !== "missing" || item.optIn)) broken = true;
+    results.push({ harness: item.harness, surface: item.surface, dest: item.dest, ...destination });
   }
 
-  const broken = results.some(
-    (r) =>
-      r.state === "linked-elsewhere" ||
-      r.state === "dangling" ||
-      r.state === "real-file",
-  );
-
-  return { results, roots, unknownIds, exitCode: broken ? 1 : 0 };
+  return { results, roots: [...roots], unknownIds, exitCode: broken ? 1 : 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -784,9 +831,10 @@ function parseHooksPrefix(argv: string[]): {
   if (argv[1]?.startsWith("-")) throw new Error(`unknown option: ${argv[1]}`);
   return { command: "hooks", hooksAction: argv[1] ?? "status", start: 2 };
 }
-const FLAG_BOOLEANS: Record<string, "dryRun" | "force" | "list" | "verify" | "help"> = {
+const FLAG_BOOLEANS: Record<string, "dryRun" | "force" | "extras" | "list" | "verify" | "help"> = {
   "--dry-run": "dryRun",
   "--force": "force",
+  "--extras": "extras",
   "--list": "list",
   "--verify": "verify",
   "--help": "help",
@@ -803,6 +851,7 @@ export function parseArgs(argv: string[]): InstallArgs {
   const args: InstallArgs = {
     dryRun: false,
     force: false,
+    extras: false,
     source: null,
     harnessIds: null,
     list: false,
@@ -880,6 +929,7 @@ Usage:
 Options:
   --dry-run              Print planned symlinks, write nothing
   --force                Replace real files at destination
+  --extras               Include optional skills and prompts on supported surfaces
   --source <path>        Repo root symlinks resolve from (default: auto-detect)
   --harness <id,...>     Wire only these harnesses, even if not detected yet
   --list                 Print detected harnesses and exit
@@ -941,16 +991,25 @@ function printHarnessTallies(results: VerifyResultRow[]): void {
   }
 }
 
+function printExtraSourceError(message: string): number {
+  console.error(`${message}\nRestore the files in the selected source, then re-run the installer with --extras.`);
+  return 1;
+}
+
+function reinstallHint(extras = false): string {
+  return `Re-run the installer${extras ? " with --extras" : ""}`;
+}
+
 /** Closing verdict for a verify run. */
-function printVerifyVerdict(report: VerifyResult): void {
+function printVerifyVerdict(report: VerifyResult, extras = false): void {
   if (report.roots.length > 1) {
     console.error(
       `\nSplit detected: harnesses resolve to more than one checkout. ` +
-        `Re-run the installer from the checkout you want to be canonical.`,
+        `${reinstallHint(extras)} from the checkout you want to be canonical.`,
     );
   } else if (report.exitCode !== 0) {
     console.error(
-      `\nProblems found. Re-run the installer (add --force to replace copied files).`,
+      `\nProblems found. ${reinstallHint(extras)} (add --force to replace copied files).`,
     );
   } else {
     console.log("\nOK — every managed surface resolves to this checkout.");
@@ -961,7 +1020,7 @@ function printVerifyVerdict(report: VerifyResult): void {
  * `--verify`: report what each managed destination resolves to. Writes nothing.
  * @returns {number} exit code
  */
-export function runVerify(args: { harnessIds?: string[] | null }, home: string, source: string): number {
+export function runVerify(args: Pick<VerifyOptions, "harnessIds" | "extras">, home: string, source: string): number {
   const shipped = shippedStorageFiles(source);
   console.log("Shipped storage:");
   for (const rel of shipped.files) console.log(`  ${shipped.missing.includes(rel) ? "MISSING" : "ok"} ${rel}`);
@@ -971,7 +1030,8 @@ export function runVerify(args: { harnessIds?: string[] | null }, home: string, 
   }
   console.log(`\nOK — ${shipped.files.length} storage files are in this checkout.`);
 
-  const report = verifySurfaces({ source, home, harnessIds: args.harnessIds });
+  const report = verifySurfaces({ ...args, source, home });
+  if (report.sourceError) return printExtraSourceError(report.sourceError);
 
   if (report.unknownIds.length > 0) {
     console.error(`Unknown harness: ${report.unknownIds.join(", ")}. Known: ${knownHarnessIds().join(", ")}`);
@@ -1001,7 +1061,7 @@ export function runVerify(args: { harnessIds?: string[] | null }, home: string, 
     console.log(`  ${root} (${n})`);
   }
 
-  printVerifyVerdict(report);
+  printVerifyVerdict(report, args.extras);
   return report.exitCode;
 }
 
@@ -1012,24 +1072,19 @@ const ACTION_TAGS: Readonly<Record<string, string>> = { created: "+", replaced: 
  * @returns {number} exit code
  */
 export function runInstall(
-  args: { dryRun?: boolean; force?: boolean; harnessIds?: string[] | null },
+  args: Pick<InstallOptions, "dryRun" | "force" | "harnessIds" | "extras">,
   home: string,
   source: string,
 ): number {
-  const result = install({
-    source,
-    home,
-    dryRun: args.dryRun,
-    force: args.force,
-    harnessIds: args.harnessIds,
-  });
+  const result = install({ ...args, source, home });
+  if (result.sourceError) return printExtraSourceError(result.sourceError);
 
   if (result.unknownIds.length > 0) {
     console.error(`Unknown harness: ${result.unknownIds.join(", ")}. Known: ${knownHarnessIds().join(", ")}`);
     return 1;
   }
 
-  if (result.results.length === 0 && result.exitCode === 1) {
+  if (result.results.length === 0) {
     console.error("No harnesses detected. Install at least one agent harness first.");
     return 1;
   }
@@ -1040,13 +1095,11 @@ export function runInstall(
     console.log(`${prefix}${tag} [${r.harness}:${r.surface}] ${r.message}`);
   }
 
-  const counts = summarize(result.results);
-  const moved =
-    counts.moved > 0 ? ` — ${counts.moved} moved from another source root` : "";
-
   if (result.exitCode !== 0) {
-    console.error(`\nSome conflicts prevented installation. Re-run with --force to overwrite.`);
+    console.error(`\nSome conflicts prevented installation. ${reinstallHint(args.extras)} and add --force to overwrite.`);
   } else if (!args.dryRun) {
+    const counts = summarize(result.results);
+    const moved = counts.moved > 0 ? ` — ${counts.moved} moved from another source root` : "";
     console.log(
       `\nDone. ${counts.created} linked, ${counts.replaced} relinked, ${counts.skipped} unchanged${moved}.`,
     );

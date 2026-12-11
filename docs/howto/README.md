@@ -3,6 +3,10 @@
 Everyday tasks this project is set up for. Each how-to is numbered
 steps, then **Eat** — the check that it worked.
 
+## Installation
+
+1. [Install optional skills](install-optional-skills.md)
+
 ## OMP commands
 
 1. [Run the /code-review command](run-code-review.md)

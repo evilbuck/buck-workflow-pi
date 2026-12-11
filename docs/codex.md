@@ -20,6 +20,10 @@ session afterward. The core workflows are available as `$b-plan`, `$b-build`,
 `$b-build-hard`, `$b-review`, `$b-save`, `$b-commit`, and `$b-pr`.
 These use portable skills, not Pi/OMP extensions; `$b-commit` loads the bundled `git-commit` skill.
 
+The plugin ships a [curated subset of the flat skill catalog](buck-workflow.md#skill-catalog)
+plus Codex-specific wrappers. The symlink installer's `--extras` flag does not
+change Codex plugin discovery.
+
 For a checkout under active development, run `codex plugin marketplace add .`
 from the repository root. After updating the clone, run
 `codex plugin marketplace upgrade`, restart the app, and update or reinstall

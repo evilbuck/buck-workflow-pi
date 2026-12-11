@@ -130,3 +130,5 @@
 - [x] Phase 2: Unify -improved Commands & Orchestrators (2026-12-11) — `2026-12-11.workflow-reorg-and-tommy-adoptions/index.md`. Canonical checkpoint commands and portable fallbacks verified; see the Phase 2 review and acceptance evidence.
 
 - [x] Phase 3: Consolidate Overlapping Skill Clusters (2026-12-11) — [archive](2026-12/phase-3-consolidate-skill-clusters.md); [Phase 3](../../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-3-consolidate-skill-clusters.md). Final review passed; all five acceptance criteria verified.
+
+- [x] Phase 4: Two-Tier Manifest & Installer `--extras` (2026-12-11) — [archive](2026-12/phase-4-manifest-and-extras-installer.md); [Phase 4](../../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-4-manifest-and-extras-installer.md). Final review and all four acceptance criteria passed.

@@ -53,6 +53,43 @@ emulate a subject lifecycle transition. `npm run subject-lifecycle:check`
 enforces this policy across shipped TypeScript and workflow instructions. The
 Codex bundle carries a byte-identical `_shared` authority copy.
 
+## Skill catalog
+
+Keep discovery flat at `skills/<name>/SKILL.md`. Harnesses discover files,
+not tiers; [`skills/manifest.json`](../skills/manifest.json) records the taxonomy:
+
+| Kind | Role |
+|---|---|
+| `composite` | Coordinates skills or workflow stages, e.g. `b-full-orchestration` |
+| `atomic` | Performs one reusable job, e.g. `b-guardrails-check` |
+| `supporting` | Holds shared internals, e.g. `_shared` |
+
+When adding, moving, or removing a skill, update its inventory entry in the
+same change. Use `skills` for core entries and `extras` for `extras/skills/`.
+Set `id` to the directory name, choose its `kind` and dominant `stage`, record
+direct dependencies by skill ID in `uses`, and split connector IDs between
+`connectors.required` and `connectors.optional`.
+
+If a skill has a prompt, set `has_prompt` and map the prompt name to its
+target in `prompts` or `extra_prompts`. Mark a command `extension: true` only
+when the runtime registers it. Mirror each core prompt with its `commands/`
+symlink; keep extra prompt files under `extras/prompts/`, outside that mirror.
+
+Codex parity is with the **curated subset**, not every core skill. Set
+`codex_plugin: true` on core entries bundled in `plugins/buck-workflow/skills/`
+and keep their portable files in sync. Record plugin-only wrappers and their
+bundled targets in `codex_only` (currently `b-build-hard` → `b-build` and
+`b-commit` → `git-commit`). Extras are not part of the Codex plugin. Run the
+focused inventory, registration, and bundle checks from the repository root:
+
+```bash
+bun --bun vitest run scripts/manifest.test.ts scripts/codex-plugin.test.ts
+```
+
+The CLI package ships `extras/` without adding it to Pi/OMP package discovery
+or the Codex plugin. `--extras` adds links only on the installer surfaces
+described in [Install optional skills](howto/install-optional-skills.md).
+
 ## Runtime package mapping
 
 Pi and OMP discover slash commands differently. This package keeps one

@@ -6,6 +6,7 @@ topics: [phasing, workflow-reorg, skills-taxonomy, tommy-adoptions, omp-first, v
 source_plan: plan-workflow-reorg-and-tommy-adoptions.md
 phases: 7
 format: discrete
+memory: [workflow-reorg-phase-4-2026-12-11.md]
 ---
 
 # Phased Plan: Buck Workflow Reorganization & Tommy Adoptions
@@ -26,7 +27,7 @@ format: discrete
 | 1: Prune Dead Weight & Move Extras | completed | medium | none | [phase-1-prune-and-move-extras.md](phase-1-prune-and-move-extras.md) |
 | 2: Unify `-improved` Commands & Orchestrators | completed | medium | none | [phase-2-unify-improved-commands.md](phase-2-unify-improved-commands.md) |
 | 3: Consolidate Overlapping Skill Clusters | completed | hard | none | [phase-3-consolidate-skill-clusters.md](phase-3-consolidate-skill-clusters.md) |
-| 4: Two-Tier Manifest & Installer `--extras` | pending | medium | none | [phase-4-manifest-and-extras-installer.md](phase-4-manifest-and-extras-installer.md) |
+| 4: Two-Tier Manifest & Installer `--extras` | completed | medium | none | [phase-4-manifest-and-extras-installer.md](phase-4-manifest-and-extras-installer.md) |
 | 5: Vendor-Neutral Connector Layer | pending | hard | none | [phase-5-vendor-neutral-connectors.md](phase-5-vendor-neutral-connectors.md) |
 | 6: Voice Filters & Simplicity Court | pending | medium | none | [phase-6-voice-and-simplicity.md](phase-6-voice-and-simplicity.md) |
 | 7: Live Visual QA (`/b-walk-ui` & `/b-qa`) | pending | hard | none | [phase-7-live-visual-qa.md](phase-7-live-visual-qa.md) |
@@ -91,7 +92,7 @@ Use this overview as the durable navigation map for an OMP execution session. Fo
 - [x] Phase 1: Prune Dead Weight & Move Extras — build → review → iterate if in-plan issues → docs if doc impact → save → commit
 - [ ] Phase 2: Unify `-improved` Commands & Orchestrators — build → review → iterate if in-plan issues → docs if doc impact → save → commit
 - [x] Phase 3: Consolidate Overlapping Skill Clusters — build → review → iterate if in-plan issues → docs if doc impact → save → commit
-- [ ] Phase 4: Two-Tier Manifest & Installer `--extras` — build → review → iterate if in-plan issues → docs if doc impact → save → commit
+- [x] Phase 4: Two-Tier Manifest & Installer `--extras` — build → review → iterate if in-plan issues → docs if doc impact → save → commit
 - [ ] Phase 5: Vendor-Neutral Connector Layer — build → review → iterate if in-plan issues → docs if doc impact → save → commit
 - [ ] Phase 6: Voice Filters & Simplicity Court — build → review → iterate if in-plan issues → docs if doc impact → save → commit
 - [ ] Phase 7: Live Visual QA (`/b-walk-ui` & `/b-qa`) — build → review → iterate if in-plan issues → docs if doc impact → save → commit

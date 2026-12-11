@@ -123,6 +123,13 @@ bun scripts/install.ts
 - Symlinks `skills/<name>/` directories for Claude Code, OpenCode, Grok Build, Antigravity, and ZCode
 - Idempotent — re-run anytime, existing correct symlinks are skipped
 
+**Optional extras:** `extras/` ships with the package but is excluded from
+default installs. `--extras` adds skills for Claude Code, OpenCode, Grok
+Build, and Antigravity, and adds commands for Claude Code, OpenCode, and Grok
+Build only. Pi, OMP, and Codex still discover skills through their packages
+or plugin. See [Install optional skills](docs/howto/install-optional-skills.md)
+to preview, install, and verify the extra links.
+
 **Check what you actually have:**
 
 ```bash
@@ -149,6 +156,7 @@ works as a guard in a script.
 | Flag | Purpose |
 |------|---------|
 | `--dry-run` | Print planned symlinks, write nothing |
+| `--extras` | Include optional skills and commands on supported surfaces; combine with `--dry-run` or `--verify` |
 | `--force` | Replace real files at destination (e.g., chezmoi-managed configs) |
 | `--source <path>` | Repo root symlinks resolve from (default: auto-detect) |
 | `--harness <id,...>` | Wire only these harnesses, even when their detect directory is not present yet |
@@ -272,6 +280,13 @@ When the package extension is loaded (Pi/OMP), four commands use wired runtime i
 Plain `/b-pr` checks the already-published `origin` head through the GitHub API; it never pushes. It can target a verified upstream configured with `GH_REPO` or `gh repo set-default`. Pi/OMP's `--push` opts into publication; `--push --dry-run` reads local refs only.
 
 ### Skills
+
+Harnesses discover core skills at `skills/<name>/SKILL.md`, regardless of
+tier. [The skill manifest](skills/manifest.json) classifies them as
+**composite** workflows (coordinate skills or stages), **atomic** skills
+(one reusable job), or **supporting** material (shared internals).
+See [Skill catalog](docs/buck-workflow.md#skill-catalog) for maintenance rules
+and the curated Codex subset.
 
 | Skill | Purpose |
 |-------|---------|
