@@ -1393,9 +1393,9 @@ Suggested next step
 ```
 
 **Iteration Artifact** (when issues are found):
-- Writes `iterate-<subject>.md` to the active subject folder
+- Retains the findings as `iterate-<subject>.md` through the configured workflow adapter
 - Captures critical issues, warnings, file paths, and proposed fixes
-- Records the repair route in `recommended_workflow` for the next session
+- Records one repair route in `recommended_workflow`; standalone review prints the command with the exact review token
 - Only written when there are actual issues — clean reviews skip this
 
 **Recommendations**:

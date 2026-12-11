@@ -27,6 +27,7 @@ Stage arguments: <preserved arguments from the resolution table, or "none">
 Difficulty: <standard | hard — b-build only; pass hard for b-build-hard; omit otherwise>
 Commit scope: <slice checkpoint and disposable detached worktree — b-commit only; omit otherwise>
 Review repair scope: <exact review and iterate revisions and the in-plan findings; omit outside review repairs>
+Interrupted repair: <exact iterate revision to recheck — b-review only; omit otherwise>
 Guardrails repair scope: <failed gate evidence, affected slice, and exact iterate revision only if applicable; omit outside guardrails repairs>
 Decision authority: an approved slice needs no routine reapproval. Return a material
 unanswered question to the supervisor with your partial state — do not guess or wait invisibly.
@@ -67,8 +68,8 @@ A run is the first incomplete phase in dependency order, the whole unphased plan
 | from | to | guard | effect | cap |
 |---|---|---|---|---|
 | enter | returned | verified completion for this exact slice (see Completion) | return | |
-| enter | commit | the current slice has a verified promoted commit with pending live-index reconciliation | reconcile from its checkpoint before any other stage | |
-| enter | review | implementation or prior review evidence exists, and no review is current | start at `b-review` | |
+| enter | commit | the exact slice has an unfinished commit checkpoint | run the commit effect from that checkpoint before any other stage |
+| enter | review | implementation or prior review evidence exists, and no review is current | start at `b-review`; pass any interrupted repair's findings to the review worker | |
 | enter | review | a current legacy failing review predates the repair-route field | refresh with `b-review` | |
 | enter | review | the current failing review has a verified completed repair | start at `b-review` | |
 | enter | blocked | a current failing review with in-plan issues has no verified repair route | stop, name the missing or invalid repair evidence | |
@@ -84,7 +85,7 @@ A run is the first incomplete phase in dependency order, the whole unphased plan
 | enter | guardrails | current review pass, doc gates clear, code touched, not docs-only, guardrails not passed | start at `b-guardrails-check` | |
 | enter | save | current review pass, gates clear, no current save evidence | start at `b-save` | |
 | enter | closeout | current review pass, final plan-backed run, saved, subject closure pending | run `close-verified` | |
-| enter | commit | current review pass, saved, closure verified or not required, not committed | start at `b-commit` | |
+| enter | commit | current review pass, gates clear, saved, closure verified or not required, no commit checkpoint | run the commit effect | |
 | enter | blocked | no true row | stop, name the missing proof | |
 | build | review | implementation verified | dispatch `b-review` | |
 | buildHard | review | implementation verified | dispatch `b-review` | |
@@ -105,11 +106,11 @@ A run is the first incomplete phase in dependency order, the whole unphased plan
 | guardrails | blocked | required gate failed and guardrails fix count is 2 or more | stop | |
 | guardrails | save | pass, skip, or advisory | dispatch `b-save` | |
 | save | closeout | final run and a plan exists | run `close-verified` | |
-| save | commit | not the final run, or no plan | prepare, dispatch `b-commit`, then verify, promote, and reconcile | |
-| closeout | commit | closure re-inspected and verified with no blockers | prepare, dispatch `b-commit`, then verify, promote, and reconcile | |
+| save | commit | not the final run, or no plan | run the commit effect |
+| closeout | commit | closure re-inspected and verified with no blockers | run the commit effect |
 | closeout | blocked | `close-verified` returned blockers | stop | |
 | commit | returned | the verified commit is the current tip and live-index reconciliation is complete | return | |
-| commit | blocked | protected branch, inseparable dirty paths, candidate mismatch, or commit failed | stop | |
+| commit | blocked | protected branch, conflicting staging, invalid checkpoint or candidate, branch moved, or commit failed | stop, leave the checkout intact | |
 
 The iterate cap counts `review` → `iterate`, `build`, and `buildHard` transitions. The guardrails cap counts `guardrails` → `iterate` transitions. They do not share a counter.
 
@@ -120,7 +121,7 @@ On a pass edge, record out-of-plan findings. They are not a backward edge and do
 ## Completion, currency, caps
 
 - **Completion (checked before any task label).** Require the slice-specific retained commit checkpoint in [run.md](run.md), completed live-index reconciliation, and a reachable single-parent commit with its exact parent and tree. A phase also needs completed status and verified acceptance. A final unphased plan also needs its completed non-empty acceptance checklist and verified subject closure with no blockers. For a historical phase, check completion evidence at the checkpoint commit and its retained revisions. Later phases may change the same files. For a newly returned commit, require the SHA at the current tip.
-- **Review currency.** Use the newest retained review for the exact subject and slice. It is current only when its implementation fingerprint matches the current slice. An iterate artifact routes repairs only through the current failing review's exact artifact reference. A passing review or a changed fingerprint prevents an older active artifact from directing rework. An older failing review without a recorded route must be refreshed by `b-review` before dispatching repair.
+- **Review currency.** Use the newest review retained by this run for the exact subject and slice. It is current only when its implementation fingerprint matches the current slice. An iterate artifact routes repairs only through the current failing review's exact artifact reference. A passing review or a changed fingerprint prevents an older active artifact from directing rework; the review effect handles closure of a verified interrupted repair before retaining a pass. An older failing review without a recorded route must be refreshed by `b-review` before dispatching repair.
 - **Caps.** Reconstruct both counts from retained repair dispatches for the exact slice. Count each distinct source review revision once for iterate/build/buildHard, and each distinct guardrails repair dispatch once for the guardrails cap. Record a dispatch before invoking its worker. Resuming the same recorded repair uses its existing slot.
 
 ## Guard notes
@@ -129,7 +130,7 @@ On a pass edge, record out-of-plan findings. They are not a backward edge and do
 - **Phase required.** The plan recommends phasing, or `skills/b-phase/SKILL.md` would phase it. That skill owns the split.
 - **Docs-only.** Use the project's docs-only predicate. Do not invent one. Docs-only skips the guardrails gate.
 - **Off this path unless the user asked.** `b-blueprint`, user-mode grill, `b-capture`. Grill on this path is `--mode auto`. Do not interview.
-- **Ideation returns.** Only plan → explore/research → plan(-update) counts. The cap is 2.
+- **Ideation returns.** The cap is 2. Reconstruct it from verified plan → explore/research → plan(-update) returns for this subject. For each return, retain the source plan revision, covering explore/research revision, and resulting plan revision when verifying the plan update, before re-detecting. Count each resulting plan revision once. An unfinished return does not count; finish recording a verified return before using the cap guards on restart. Initial research without a source plan does not count.
 - **Repair route.** Read `recommended_workflow` from the exact iterate revision produced for this review and retained in the review record. The only accepted values are `b-iterate`, `b-build`, and `b-build-hard`. Standalone quick-fix intake and initial build difficulty are separate decisions. Review prose and legacy recommendations do not select repair routes.
 
 ## Worked examples
@@ -139,6 +140,8 @@ These illustrate the tables; the tables decide. Each names the observed next sta
 1. **Clear feature, familiar code, no prior artifacts.** Intake: formed task, no named missing fact, no plan → the `plan` row. After the plan verifies → `run`. The unphased run builds, reviews, clears gates, saves, closes, commits — no invented research artifact, no approval pause for save or commit.
 2. **Two dependent phases; restart after phase 1's clean review.** Phase 1's run re-enters past `review`: the retained pass is current, fingerprint unchanged, so no re-review; downstream effects complete and phase 1 commits as the new tip; the outer machine then starts phase 2. In a separate trial, edit reviewed content without moving `HEAD`: the fingerprint differs, `enter → review` fires, and the old pass cannot advance.
 3. **Final unphased plan; restart after save.** Saved with closure pending → the next effect is `close-verified`, not commit. An open criterion blocks plan completion and the commit both. With unrelated work staged, the detached commit and path-scoped reconciliation preserve those entries. A conflicting staged entry at a candidate path blocks promotion.
+4. **Restart during commit.** A saved slice with no checkpoint prepares one. If the prepared scratch tip still equals the expected parent, dispatch the commit worker there. If it already contains the valid candidate or the verified SHA was retained before the branch moved, resume that commit without re-running hooks. If the target branch already points to the verified SHA, reconcile the index only. A different branch tip or conflicting staged entry blocks.
+5. **Restart during repair.** A repair edits files before it can close its iterate revision. The changed fingerprint routes to review, not to another repair. A verified pass that checks the old findings closes the still-current iterate revision before save; a failing review supplies its own repair evidence.
 
 ## orchestration.md
 

@@ -291,7 +291,7 @@ Follow these links for full context:
 ## Behavior Rules
 Before reviewing, do not call `sql_memory` or construct SQL. The Buck-loop supervisor already ran project recall and included it in the supervisor directive. Use the directive and the phase file. If the directive says recall failed, that is not an empty result.
 
-- Stay read-only unless writing an iteration artifact.
+- Stay read-only except for the review and iterate records described below. When given an interrupted repair revision, record the current disposition and evidence for each of its findings.
 - Prioritize correctness over style.
 - If no plan/spec is found, review against the user request, discovered diff, and code context — state assumptions explicitly.
 - Check tests, security, and risky assumptions.
@@ -384,6 +384,8 @@ Suggested next step
 
 This branch also covers **pass with out-of-plan follow-up** — the plan's own work is complete and correct, but review found new scope. Do **not** write an `iterate-*.md`. List out-of-plan issues in the conditional user-facing report (below), and recommend closing the accepted work (`/b-save` → `/b-commit`), then a follow-up `/b-plan` → `/b-build`.
 
+On a standalone pass, replace any previous repair handoff for this slice with a passing revision that has no repair reference. Read back the revision before reporting a pass. See **Standalone handoff** for the artifact identity.
+
 ### When review finds in-plan issues needing iteration:
 
 **Write an iteration artifact** to the active subject folder before reporting — but **only for in-plan issues** (implementation defects against the plan under review).
@@ -406,9 +408,11 @@ Documentation impact (conventions, decisions, language) is also **never** writte
 - `subject`: Use the **original subject folder's subject** value (e.g., `2026-05-15.my-feature`)
 - `updated`: Set to same as `date` initially; update whenever the file changes
 
-**Repair route.** Record exactly one `recommended_workflow` value for the complete set of in-plan findings. Use `b-iterate` for bounded follow-up fixes, `b-build` for substantial rework with a clear implementation path, or `b-build-hard` for substantial rework that is complex, ambiguous, or risky. On OMP use native judgment for this closed choice. Write the selected value in frontmatter and name only that route in the recommendation to the caller.
+**Repair route.** Record exactly one `recommended_workflow` value for the complete set of in-plan findings. Use `b-iterate` for bounded follow-up fixes, `b-build` for substantial rework with a clear implementation path, or `b-build-hard` for substantial rework that is complex, ambiguous, or risky. On OMP use eval-kernel `judge()` or `judge_batch()` for this closed choice. Write the selected value in frontmatter and name only that route in the recommendation to the caller.
 
 For phase reviews, resolve the phase's owning plan using the current plan context or explicit phase ownership. Record that plan in `addresses` so save links to the plan. Keep the exact phase in `reviewed_slice`. If the owner is ambiguous, surface the ambiguity and omit `addresses` rather than linking to the phase.
+
+**Standalone handoff.** Retain a `review` artifact named `review-repair-<slice-stem>.md` in the resolved subject (`<slice-stem>` is the exact plan or phase filename without `.md`, or `unplanned` for a planless review). Record the subject, exact reviewed slice, and verdict (`pass` or `needs-work`). On `needs-work`, include `recommended_workflow` and the exact iterate token. Conditionally replace the preceding handoff for this slice and read back the revision. Recommend `/<recorded route> <exact review token>` so the repair needs no subject or phase rediscovery. Inside orchestration, return the exact iterate token instead; the run worker retains and verifies the review.
 
 **Iteration artifact format:**
 
@@ -454,7 +458,7 @@ Run the selected workflow above, then re-run `/b-review` against the same slice.
 ```
 
 **Lifecycle tracking:**
-- When `b-iterate` works on this artifact, it updates `status: completed` and `completed: YYYY-MM-DD`
+- All three repair routes complete the exact iterate revision only after its recorded findings are verified.
 - When `b-plan` references this iteration, it adds the plan path to `informs:` field
 - This creates bidirectional traceability: iteration → plan (via `informs`) and plan → iteration (via b-plan's `research:` or new `iterations:` field)
 

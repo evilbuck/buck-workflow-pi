@@ -9,12 +9,16 @@ Handle quick follow-up fixes, polish, and review-loop edits.
 
 ## Subject Resolution
 
-Follow the shared protocol at `skills/_shared/subject-resolution.md`.
+If a standalone invocation supplies the `workflow-artifact:` review token from `b-review`, verify it is the current failing handoff and records `b-iterate`. Read its exact iterate token. If a verified completion revision succeeded it, recommend re-review. Otherwise require the named iterate revision to still be active and current, with the matching subject, slice, and route. Use those findings without rediscovery. Invalid or superseded evidence blocks repair.
+
+Without a handoff token, follow the shared protocol at `skills/_shared/subject-resolution.md`.
 If the protocol resolves a subject, use it for all downstream artifact discovery.
 If the protocol finds no subject, work from the user's inline description.
 When the supervisor supplies a review repair scope, read the exact iterate revision through `workflow_state` and use the named slice. Use that artifact and slice throughout this run, including completion.
 
-When the supervisor supplies a guardrails repair scope, use the named failed gate and slice. Read an iterate revision only if the supervisor explicitly supplies one. With neither an explicit artifact nor a scoped repair, list visible iterate artifacts through `workflow_state` for the resolved subject (`list` with `kind: iterate`, following pagination). Use the CLI equivalent where needed. Read the returned artifacts and consider their current active revisions. Use a sole active artifact, or ask which to use if multiple apply. If none exists, proceed from the inline task when it is sufficient. An adapter failure blocks artifact discovery. Checkout files are optional projections.
+When the supervisor supplies a guardrails repair scope, use the named failed gate and slice. Read an iterate revision only if the supervisor explicitly supplies one.
+
+With neither an explicit artifact nor a scoped repair, list visible iterate artifacts for the resolved subject (`workflow_state` `list` with `kind: iterate`, following pagination). Consider current active revisions for the selected slice whose route is `b-iterate` or is absent on a legacy artifact. If the slice has a standalone review handoff, consider only the exact revision it still references. Use a sole match or ask which one to use if several apply. If none matches, proceed from a sufficient inline task. An adapter error blocks discovery; checkout files are optional projections. Verify the selected findings still apply before editing.
 
 For plan-backed iterations, use the artifact's `reviewed_slice` when it is present. For a legacy artifact with no slice, use its plan context and, in an OMP execution session, check for an in-progress phase for that plan. Follow the selected artifact's issues in priority order (Critical → Warnings).
 
