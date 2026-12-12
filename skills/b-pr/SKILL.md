@@ -117,12 +117,14 @@ You have these inputs from the preflight JSON:
 |---|---|
 | `<<IMPLEMENTATION_FILES>>` | one line per `implementation_files[]` entry: `- ${path} (+${additions}/-${deletions})`. Empty → `(none)` |
 | `<<COMMITS>>` | one line per `commits[]` entry: `- ${subject} (${author})`. Empty → `(none)` |
+| `<<DIFF_STAT>>` | the `diff_stat` string from preflight. Empty → `(none)` |
 | `<<PLANNING_CONTEXT>>` | one line per `context_artifacts[]` entry: `- [${type}] ${path}: ${title} — ${goal}`. Empty → `(none)` |
 
 Send the filled prompt. The reply is the PR body: only that markdown, no preamble.
 
-The prompt already states the writing rules. Do not contradict them:
-- Humans: plain English a junior engineer can follow. Open with how many major changes, then one heading per change and a numbered "We did this by:" list that names real files, commands, and workflows. When the diff includes them, omp support, container install testing, and the pull-request GitHub Actions workflow each get their own section. Then architectural decisions, then anything else pertinent.
+The prompt uses the [teach-me](../teach-me/SKILL.md) narrative structure and [shared tone guide](../_shared/tone-guide.md) (omit step 5's interactive quiz loop). Do not contradict its rules:
+- Humans: why & 1000ft view (how many major changes) → zoom into each major change with one heading and a numbered "We did this by:" list naming real files, commands, and workflows → how it fits & key decisions (`## Some architectural decisions were:`) → concise reviewer/verification notes. Keep length proportionate to PR size — a small PR gets a crisp 1-screen summary, never an essay. When the diff includes them, omp support, container install testing, and the pull-request GitHub Actions workflow each get their own section.
+- Zero unexplained jargon and zero dropped facts: explain unavoidable technical terms in one clause on first use, and preserve real caveats, numbers, and trade-offs.
 - The example in the prompt is voice and shape only. Write about this pull request.
 - Agents stay terse: `### Verification Steps`, `### Files Changed`, `### Technical Details`. Never list `.context/**` under Files Changed.
 
@@ -140,7 +142,8 @@ You are a PR description polisher. You will receive:
 
 Your job:
 HUMANS section:
-- Keep the plain-English junior-engineer voice from description-prompt.md
+- Keep the teach-me narrative arc (why & 1000ft view → zoom into each major change → how it fits & architectural decisions → concise verification/reviewer notes) and shared tone guide (zero unexplained jargon, zero dropped facts, zero preamble) from description-prompt.md
+- Keep length proportionate to PR size (a small PR gets a short 1-screen summary, not an essay)
 - One heading per real major change, with a numbered "We did this by:" list naming real files, commands, and workflows
 - Do not collapse it back into What & Why / Impact / High-Level Changes
 - Do not invent omp support, container testing, or GitHub Actions if they are not in the diff

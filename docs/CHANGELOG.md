@@ -6,6 +6,7 @@ User-facing changes to Buck Workflow. This record starts with changes integrated
 
 ### Added
 
+- **Voice filters (`/teach-me`, `/plain-english`) and the adversarial simplicity court (`/review-simplicity`).** Shared tone invariants live in `skills/_shared/tone-guide.md`. `/b-pr` uses the `teach-me` narrative structure, `/b-diagnose` offers a `plain-english` stakeholder RCA summary, and `/skill:code-review --mode=simplicity` runs the read-only Challenger vs. Defender vs. Judge complexity court (with `--apply` available standalone via `/review-simplicity --apply`).
 - **Select a code host or issue tracker per project or checkout.** GitHub remains the default. Set a shared selector or a personal override and verify the effective choice locally. [Select a connector for a checkout](howto/select-a-connector.md)
 - **`/b-refactor` removes one piece of accidental complexity per run.** Targeted path, symbol, or smell — or one found candidate. Behavior stays pinned. Each run is one PR-sized diff; the night loop is the caller. Next step is `/b-review`.
 

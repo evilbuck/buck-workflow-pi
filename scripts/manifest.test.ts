@@ -155,6 +155,14 @@ describe("skill manifest parity", () => {
     ["b-review", "code-smells"],
     // code-smells: runs the optional visual synopsis before the handoff.
     ["code-smells", "b-blueprint"],
+    // voice filters and simplicity court.
+    ["b-pr", "teach-me"],
+    ["b-diagnose", "plain-english"],
+    ["code-review", "review-simplicity"],
+    ["teach-me", "_shared"],
+    ["plain-english", "_shared"],
+    ["review-simplicity", "_shared"],
+    ["review-simplicity", "b-proof-of-done"],
   ])("declares the direct uses edge %s → %s", (id, target) => {
     expect(manifest.skills.find((skill) => skill.id === id)?.uses ?? []).toContain(target);
   });

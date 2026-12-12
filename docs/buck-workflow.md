@@ -143,7 +143,10 @@ source of truth for command bodies and mirrors only the registration surface:
 | `b-grill` (skill-only) | Skill | Skill | `skills/b-grill/SKILL.md` — unified grill skill with `user`/`auto` modes |
 | `/b-fix-rebase-conflict` | Prompt template + Skill | Slash command symlink | `prompts/b-fix-rebase-conflict.md`; `commands/b-fix-rebase-conflict.md`; `skills/b-fix-rebase-conflict/SKILL.md` |
 | `/git-cleanup` | Prompt template + Skill | Slash command symlink | `prompts/git-cleanup.md`; `commands/git-cleanup.md`; `skills/git-cleanup/SKILL.md` — proven-landed clean locals are deleted; everything else is asked |
-| `/code-review` | Prompt template + Skill + extension command | Slash command symlink + extension command | Portable `skills/code-review/` lenses: universal, adversarial, release; installed extension keeps the wired local loop |
+| `/code-review` | Prompt template + Skill + extension command | Slash command symlink + extension command | Portable `skills/code-review/` lenses: universal, adversarial, release, simplicity; installed extension keeps the wired local loop |
+| `/review-simplicity` | Prompt template + Skill | Slash command symlink | `prompts/review-simplicity.md`; `commands/review-simplicity.md`; `skills/review-simplicity/SKILL.md` — Challenger/Defender/Judge simplicity court (`--apply` standalone) |
+| `/teach-me` | Prompt template + Skill | Slash command symlink | `prompts/teach-me.md`; `commands/teach-me.md`; `skills/teach-me/SKILL.md` — structured plain-English walkthrough (also used by `/b-pr`) |
+| `/plain-english` | Prompt template + Skill | Slash command symlink | `prompts/plain-english.md`; `commands/plain-english.md`; `skills/plain-english/SKILL.md` — pure zero-jargon, zero-dropped-facts tone filter (also used by `/b-diagnose`) |
 | `workflow_state` (native tool) | Extension tool | Extension tool | `extensions/workflow-state/`; always registered. `sql_memory` is not registered |
 
 Practical translation rules:
@@ -541,7 +544,10 @@ flowchart TD
 | [**b-pr**](#b-pr--pull-request-creation) | Extension command + prompt fallback | `/b-pr` | `prompts/b-pr.md` + `skills/b-pr/SKILL.md` | Base resolution, rebase, diff-generated description, GitHub PR creation |
 | [**b-auto-fix**](#b-auto-fix--issue-autofix-pipeline) | Skill | `/skill:b-auto-fix` | `skills/b-auto-fix/SKILL.md` | Auto-fix a `ready-for-agent` GitHub issue via b-research → b-plan → b-build → b-review (skill-only) |
 | [**b-eval-upstream-prs**](#b-eval-upstream-prs--upstream-pr-evaluation) | Prompt template + Skill | `/b-eval-upstream-prs` | `prompts/b-eval-upstream-prs.md` + `skills/b-eval-upstream-prs/SKILL.md` | Triage/evaluate a fork's upstream PRs (importance/friction/risk, isolated validation, merge order); local-only |
-| [**code-review**](#code-review--review-lenses) | Prompt template + Skill + extension command | `/skill:code-review` or portable `/code-review` | `skills/code-review/` and `prompts/code-review.md` | Universal, adversarial, release; wired Pi/OMP `/code-review` runs the local loop |
+| [**code-review**](#code-review--review-lenses) | Prompt template + Skill + extension command | `/skill:code-review` or portable `/code-review` | `skills/code-review/` and `prompts/code-review.md` | Universal, adversarial, release, simplicity; wired Pi/OMP `/code-review` runs the local loop |
+| [**review-simplicity**](#review-simplicity--adversarial-simplicity-court) | Prompt template + Skill | `/review-simplicity` | `prompts/review-simplicity.md` + `skills/review-simplicity/SKILL.md` | Challenger vs. Defender vs. Judge simplicity court; cuts mechanisms, never requirements |
+| [**teach-me**](#teach-me--structured-walkthrough) | Prompt template + Skill | `/teach-me` | `prompts/teach-me.md` + `skills/teach-me/SKILL.md` | Plain-English teaching walkthrough (ground truth → 1000ft view → zoom in → how it fits); drives `/b-pr` narratives |
+| [**plain-english**](#plain-english--tone-filter) | Prompt template + Skill | `/plain-english` | `prompts/plain-english.md` + `skills/plain-english/SKILL.md` | Zero-jargon, zero-dropped-facts tone filter; drives `/b-diagnose` stakeholder RCAs |
 | [**skill-explainer**](#skill-explainer--skill-walkthrough-reports) | Skill | `/skill:skill-explainer` | `skills/skill-explainer/SKILL.md` | Explain a skill/command and produce a visual HTML report of its flow and effects (skill-only) |
 | [**git-cleanup**](#git-cleanup--landed-git-cleanup) | Prompt template + Skill | `/git-cleanup` | `prompts/git-cleanup.md` + `commands/git-cleanup.md` + `skills/git-cleanup/SKILL.md` | Delete proven-landed clean local branches and worktrees; everything else is asked |
 | [**Runtime extension commands**](#deterministic-extension-commands) | Extension commands | `/buck-models` `/code-review` `/b-pr` `/b-commit` `/b-save` | `extensions/{buck-models,code-review-iteration,b-pr-improved,b-commit-improved,b-save}/` | Shared Pi/OMP command wiring |
@@ -1412,10 +1418,41 @@ Use `/skill:code-review --mode=<name> [target]` in Pi/OMP when the extension is 
 | `universal` | Local diff or one PR; 23 stack guides, severity buckets, and an optional single atomic inline review on a pinned head. |
 | `adversarial` | One PR; skeptical proof from pinned source or benign fixtures, with an explicit choice between a local four-section report and one authorized review with exact changed-line anchors. |
 | `release` (portable default) | Release PR or local range; high-risk buckets and per-originating-PR reports. No posting. |
+| `simplicity` | Diff, path, PR, or plan; read-only Challenger vs. Defender vs. Judge simplicity court (cuts mechanisms, never requirements). No posting or code edits; use standalone `/review-simplicity --apply` to implement rulings. |
 
 The wired Pi/OMP `/code-review` command remains the bounded local Reviewer → optional Fixer → fresh-Reviewer loop. It does not take portable lens flags. `/b-review` is the Buck post-build gate, not one of these lenses.
 
 How-to: [Run a portable code review with a chosen lens](howto/run-portable-code-review.md).
+
+---
+
+#### `/review-simplicity` — Adversarial Simplicity Court
+
+**[↑ Back to Quick Reference Table](#quick-reference-table)**
+
+**Purpose**: Run a three-role Challenger vs. Defender vs. Judge simplicity court on a diff, PR, plan, or module. Burden of proof sits on complexity; always checks whether something in the app already does the job; cuts mechanisms, never requirements. Read-only by default; pass `--apply` standalone to implement Judge `CUT`/`TRIM` rulings with `b-proof-of-done` verification.
+
+**Pi/OMP primitive**: Prompt command + skill (`prompts/review-simplicity.md`, `commands/review-simplicity.md` symlink, `skills/review-simplicity/SKILL.md`). Also wired read-only as `/skill:code-review --mode=simplicity`.
+
+---
+
+#### `/teach-me` — Structured Walkthrough
+
+**[↑ Back to Quick Reference Table](#quick-reference-table)**
+
+**Purpose**: Explain code, diffs, or systems in plain English using a five-step teaching arc (ground-truth check → 1000ft view → zoom into exact change → how it fits → optional deeper/quiz loop), following `skills/_shared/tone-guide.md`. Read-only. Also drives the human-facing PR narrative in `/b-pr`.
+
+**Pi/OMP primitive**: Prompt command + skill (`prompts/teach-me.md`, `commands/teach-me.md` symlink, `skills/teach-me/SKILL.md`).
+
+---
+
+#### `/plain-english` — Tone Filter
+
+**[↑ Back to Quick Reference Table](#quick-reference-table)**
+
+**Purpose**: Pure tone filter that rewrites technical findings, RCAs, logs, or explanations into plain English with zero unexplained jargon, zero dropped facts, and zero preamble, following `skills/_shared/tone-guide.md`. Read-only. Also drives stakeholder-facing RCA summaries in `/b-diagnose`.
+
+**Pi/OMP primitive**: Prompt command + skill (`prompts/plain-english.md`, `commands/plain-english.md` symlink, `skills/plain-english/SKILL.md`).
 
 ---
 
@@ -2195,7 +2232,10 @@ Type `/b-` in Pi or OMP to see Buck workflow commands. Primary workflow catalog,
 - `/b-pr` — create a GitHub PR from the current branch
 - `/skill:fix-pr` *(skill-only)* — fix PR review findings, file issues with `--issues-only`, or retain a grouped plan with `--plan-only`
 - `/b-eval-upstream-prs` — triage a fork's upstream PRs (local-only)
-- `/skill:code-review --mode=<name>` — universal, adversarial, or release review
+- `/skill:code-review --mode=<name>` — universal, adversarial, release, or simplicity review
+- `/review-simplicity` — Challenger vs. Defender vs. Judge simplicity court (`--apply` standalone)
+- `/teach-me` — structured plain-English walkthrough
+- `/plain-english` — zero-jargon, zero-dropped-facts tone filter
 
 **Save & Commit**
 - `/b-recap` — read-only session + branch-delta recap

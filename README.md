@@ -255,7 +255,10 @@ Type `/b-` in Pi or OMP to see the Buck workflow slash commands. Each prompt com
 | `/b-pr` | `b-pr` | Create a GitHub PR from the current feature branch — base resolution, rebase, diff-generated description |
 | `/b-backlog` | `b-backlog` | Register a local item (`--local`, default) or hand off a plan to the tracker (`--issue`) |
 | `/b-review` | `b-review` | Review implementation for correctness and regressions |
-| `/code-review` | `code-review` | Portable modes: `universal`, `adversarial`, `release`. With Pi/OMP's extension loaded use `/skill:code-review --mode=<name>`; `/code-review` remains the local review/fix loop |
+| `/code-review` | `code-review` | Portable modes: `universal`, `adversarial`, `release`, `simplicity`. With Pi/OMP's extension loaded use `/skill:code-review --mode=<name>`; `/code-review` remains the local review/fix loop |
+| `/review-simplicity` | `review-simplicity` | Adversarial Challenger vs. Defender vs. Judge simplicity court (burden of proof on complexity; cuts mechanisms, never requirements; `--apply` standalone) |
+| `/teach-me` | `teach-me` | Structured plain-English walkthrough (ground truth → 1000ft view → zoom in → how it fits → optional deeper/quiz loop) |
+| `/plain-english` | `plain-english` | Pure tone filter stripping jargon while keeping 100% of facts and zero preamble |
 | `/b-docs` | `b-docs` | Update living docs (conventions, decisions, language) when b-review flags impact |
 | `/b-howto` | `b-howto` | Diátaxis how-to guides in `docs/howto/` — one action per file, numbered steps, last step Eat |
 | `/b-recap` | `b-recap` | Summarize the session plus branch delta (commits and staged/unstaged/untracked work) in one read-only page (<500 words) |
@@ -275,7 +278,7 @@ When the package extension is loaded (Pi/OMP), four commands use wired runtime i
 | `/b-commit` | `extensions/b-commit-improved/` | `git-commit` skill |
 | `/b-save` | `extensions/b-save/` | `b-save` skill |
 | `/b-pr` | `extensions/b-pr-improved/` | `b-pr` skill |
-| `/code-review` | `extensions/code-review-iteration/` | Portable `code-review` prompt/skill (release by default; selectable universal and adversarial lenses) |
+| `/code-review` | `extensions/code-review-iteration/` | Portable `code-review` prompt/skill (release by default; selectable universal, adversarial, and simplicity lenses) |
 
 Plain `/b-pr` checks the already-published `origin` head through the GitHub API; it never pushes. It can target a verified upstream configured with `GH_REPO` or `gh repo set-default`. Pi/OMP's `--push` opts into publication; `--push --dry-run` reads local refs only.
 
@@ -326,7 +329,10 @@ and the curated Codex subset.
 | `b-full-orchestration` | Orchestrate subagents from the current Buck stage through `b-commit`; each phase is one run inside the subject |
 | `fix-pr` | Fix valid PR feedback on the head branch by default; `--issues-only` files issues, `--plan-only` classifies and groups comments into a plan without Git or GitHub mutation (skill-only) |
 | `b-pr` | Create a GitHub PR from the current feature branch — base resolution, auto-rebase, diff-generated description, `gh` create |
-| `code-review` | `universal`: 23 stack guides, severity buckets, optional atomic inline review; `adversarial`: one PR, explicit local/post choice, exact changed-line anchors; `release`: attribution and per-PR reports |
+| `code-review` | `universal`: 23 stack guides, severity buckets, optional atomic inline review; `adversarial`: one PR, explicit local/post choice, exact changed-line anchors; `release`: attribution and per-PR reports; `simplicity`: read-only Challenger/Defender/Judge complexity court |
+| `review-simplicity` | Adversarial Challenger vs. Defender vs. Judge simplicity court (cuts mechanisms, never requirements; optional standalone `--apply`) |
+| `teach-me` | Five-step plain-English walkthrough (ground truth, 1000ft view, zoom in, how it fits, optional deeper/quiz loop); also drives `/b-pr` human descriptions |
+| `plain-english` | Pure zero-jargon, zero-dropped-facts tone filter; also drives stakeholder RCA summaries in `/b-diagnose` |
 | `git-commit` | Create a Conventional Commit from staged changes (the `/b-commit` skill fallback) |
 | `b-grill` | Stress-test a plan or design through structured interviewing (`/b-grill-me` runs user mode with `CONTEXT.md`/ADRs enabled by default; pass `--no-docs` to opt out, or `--mode auto` for RPC grilling via `grill.py`) |
 | `b-design-palette` | Deterministic OKLCH UI palette → consumer `design-brief.jsonc` from one brand hex (script-backed) |

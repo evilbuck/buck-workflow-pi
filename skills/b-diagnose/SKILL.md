@@ -227,6 +227,21 @@ Required before declaring done:
 - [ ] The hypothesis that turned out correct is stated in the commit / PR
   message, so the next debugger learns
 
+### Stakeholder RCA summary (`plain-english`)
+
+At closeout, offer (or emit directly when stakeholders/non-subsystem readers are
+in the loop) a concise RCA summary filtered through
+[../plain-english/SKILL.md](../plain-english/SKILL.md) and
+[../_shared/tone-guide.md](../_shared/tone-guide.md): zero unexplained jargon,
+zero dropped facts, zero preamble, with all secrets redacted per `## Redact`.
+
+Use the four-block stakeholder RCA shape from `plain-english`:
+- **What broke** — user-visible symptom, scope, and impact
+- **Why it happened** — winning hypothesis / root cause in plain English
+- **What fixed it** — concrete change plus any remaining caveats or follow-ups
+- **How we know it stays fixed** — the verified Phase 1 loop and regression test
+  (or the documented missing seam)
+
 ## Exits
 
 Where the diagnosis hands off when it terminates:

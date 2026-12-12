@@ -97,7 +97,7 @@ after the exit — abort exits with no follow-up turn are skipped. Dedupes via a
 
 `/code-review` (`extensions/code-review-iteration/`) runs an isolated Reviewer → Fixer → fresh-Reviewer loop without filling the user's main agent context. Each Reviewer pass uses a disposable detached worktree and a policy-gated `review_exec` trust boundary for reproduction evidence (no `edit`, `write`, or general `bash`); the Fixer verifies then edits the mutable checkout. `extensions/index.ts` calls `wire()` from `extensions/code-review-iteration/index.ts`.
 
-For portable authoring of PR feedback, use `/skill:code-review --mode=<universal|adversarial|release>` rather than the wired local command. For feedback others already left, `/skill:fix-pr <pr> --plan-only` retains a grouped plan without changing a branch or tracker.
+For portable authoring of PR feedback, use `/skill:code-review --mode=<universal|adversarial|release|simplicity>` rather than the wired local command. For feedback others already left, `/skill:fix-pr <pr> --plan-only` retains a grouped plan without changing a branch or tracker.
 
 File layout: `loop.ts`, `policy.ts`, `catalog.ts`, `prompts.ts`, `report.ts`, `run-state.ts`, `git-ops.ts`, `findings.ts`, `rubric.ts`, `frontmatter.ts`, `__tests__/`, plus editable markdown (`prompts/`, `personas/`, `models/`, `review-exec-policy.md`).
 

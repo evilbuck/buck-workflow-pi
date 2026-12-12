@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review code or GitHub PRs with one lens: universal for constructive, language-specific review; adversarial to challenge one PR's claims; release to trace findings to contributing PRs. Not the post-build b-review gate or a consumer of existing PR feedback.
+description: Review code or GitHub PRs with one lens: universal for constructive, language-specific review; adversarial to challenge one PR's claims; release to trace findings to contributing PRs; simplicity for a Challenger/Defender/Judge complexity court. Not the post-build b-review gate or a consumer of existing PR feedback.
 ---
 
 # Code review
@@ -12,8 +12,9 @@ Load exactly one lens. Preserve the existing unqualified portable invocation: us
 | `universal` | [Constructive review](references/universal.md) of a local diff, path, patch, or one PR; select from 23 stack guides and retain a severity-bucketed report. |
 | `adversarial` | [Prove-it-fails review](references/adversarial.md) of one PR; choose local vs post before reviewing, then retain the four-section report. |
 | `release` | [Release review](references/release.md): inspect release PR or local range, bucket findings by risk and originating PR, retain reports. Also locates the existing opt-in local Reviewer/Fixer loop. |
+| `simplicity` | [Simplicity court](../review-simplicity/SKILL.md): adversarial Challenger vs. Defender vs. Judge review of a diff, path, PR, or plan (burden of proof on complexity; cuts mechanisms, never requirements). Runs strictly read-only here and retains the verdict report; pass `--apply` only via standalone `/review-simplicity --apply`. |
 
-`simplicity` is reserved, not runnable; report that and stop rather than substituting a lens.
+When `--mode=simplicity` is selected, load and follow [../review-simplicity/SKILL.md](../review-simplicity/SKILL.md) in read-only mode (refuse `--apply` here to preserve the read-only boundary below and direct the user to standalone `/review-simplicity --apply`). Retain the verdict report through workflow state as described below.
 
 In Pi/OMP with `code-review-iteration` loaded, `/code-review` is still the wired local loop, with its existing runtime flags. Use `/skill:code-review --mode=<name> [target]` to choose a portable lens. Without the extension, the `/code-review` prompt loads this skill. `b-review` alone owns the post-build gate; `fix-pr` consumes reviews written by others.
 

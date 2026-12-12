@@ -232,7 +232,7 @@ Create `CONTEXT.md` and `docs/adr/` lazily — on first use. Do not invent paral
 | Architecture discovery | research |
 | Documentation writing | writing/documentation |
 | Code refactoring | refactor |
-| Code review (authoring feedback) | `code-review` (`universal`, `adversarial`, or `release`); `b-review` for the post-build gate |
+| Code review (authoring feedback) | `code-review` (`universal`, `adversarial`, `release`, or `simplicity`); `b-review` for the post-build gate |
 | PR feedback to address, file as issues, or plan | `fix-pr` (`/skill:fix-pr`, `--issues-only`, or `--plan-only`) |
 | Deferred work / approved issue handoff | `b-backlog` (`--local` by default, `--issue` for the external tracker) |
 

@@ -1,5 +1,5 @@
 ---
-description: Review a PR or local diff with --mode=universal, --mode=adversarial, or --mode=release (portable default)
+description: Review a PR or local diff with --mode=universal, --mode=adversarial, --mode=release (portable default), or --mode=simplicity
 ---
 
 # Code Review
