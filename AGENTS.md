@@ -103,7 +103,7 @@ This makes all project skills load automatically on next OMP start. Pi does not 
 Buck workflow commands follow a discoverable `/b-` prefix. The completion sequence is: review → (fix issues / sync docs) → save → commit:
 
 ```
-/b-build → /b-review → /b-iterate (if in-plan issues) → /b-docs (if doc impact) → /b-save → /b-commit
+/b-build → /b-review → recorded repair workflow (if in-plan issues) → /b-docs (if doc impact) → /b-save → /b-commit
 ```
 
 Choose `/b-full-orchestration` for a linear Buck subject through `b-commit` (one run per phase), or `/b-graph` for a dependency graph of parallel, evidence-gated work. `/skill:b-auto-fix` wraps the build/review pipeline for one ready issue; it is not a general orchestrator.
