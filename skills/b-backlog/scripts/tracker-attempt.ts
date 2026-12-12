@@ -7,6 +7,7 @@ import { revisionHash } from "../../_shared/storage/adapter-utils.js";
 import { consumerKey, readCanonicalArtifact } from "../../_shared/storage/consumers.js";
 import type { ArtifactKey, ArtifactRevision, StorageStore } from "../../_shared/storage/contract.js";
 import { validateArtifactKey } from "../../_shared/storage/identity.js";
+import { requireGitHubConnector } from "../../_shared/connectors/github.js";
 
 type Pending = { state: "pending"; draftRevision: string; repo: string; approvalRevision?: string };
 type Acknowledged = Omit<Pending, "state"> & { state: "acknowledged"; pendingRevision: string; issueNumber: number; issueUrl: string };
@@ -115,6 +116,8 @@ async function main([operation, subjectId, slug, ...args]: string[]): Promise<un
   if (!subjectId || !slug || !SLUG.test(slug)) throw new Error("expected <status|begin|ack> <subject> <slug>");
   if (args.length !== (operation === "status" ? 0 : 2)) throw new Error("invalid tracker attempt arguments");
   const cwd = resolve(process.cwd());
+  // Existing claims can still be reconciled after a config change; only issue a new claim for the selected backend.
+  if (operation === "begin") requireGitHubConnector(cwd, "issue_tracker");
   const context = await resolveConsumerContext(cwd);
   if (!context.worktreeId || !context.runId) throw new Error("tracker attempt requires the owning checkout");
   const branch = { projectId: context.projectId, branchId: context.branchId, subjectId };

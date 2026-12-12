@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { wire } from "../index.js";
@@ -431,6 +431,54 @@ describe("b-pr publication boundary", () => {
       fixture.cleanup();
     }
   });
+});
+
+it("refuses an unsupported configured code host before fetch, push, or PR create", async () => {
+  const fixture = makePublicationFixture();
+  const { dir, g, log } = fixture;
+  try {
+    prepareState("missing", fixture);
+    mkdirSync(join(dir, ".buck"));
+    writeFileSync(join(dir, ".buck/config.json"), '{"code_host":"gitlab"}');
+    const before = gitState(g, dir);
+    const message = await invoke(dir, "--base main --push");
+    expect(message).toContain("code_host: gitlab");
+    expect(gitState(g, dir)).toEqual(before);
+    for (const operation of ["api", "fetch", "push", "create"]) expect(log(operation)).toBe("");
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+it.each(["published", "missing"])("portable create verifies the head without publishing it (%s)", (state) => {
+  const fixture = makePublicationFixture();
+  const { dir, root, g, log } = fixture;
+  try {
+    prepareState(state, fixture);
+    mkdirSync(join(dir, ".buck"));
+    writeFileSync(join(dir, ".buck/config.json"), '{"code_host":"gitlab"}');
+    writeFileSync(join(dir, ".buck/config.local.json"), '{"code_host":"github"}');
+    const body = join(root, "description.md");
+    writeFileSync(body, "Fixture PR body");
+    const before = gitState(g, dir);
+    const repo = "github.com/fixture/repo";
+    const script = join(import.meta.dirname, "../../../skills/b-pr/scripts/pr-publication.ts");
+    const run = spawnSync(process.execPath, [script, "main", "feature/x", g("rev-parse", "HEAD"), repo, repo,
+      "--create", "Fixture PR", body, "--draft"], { cwd: dir, encoding: "utf8" });
+    if (state === "published") {
+      expect(run).toMatchObject({ status: 0, stdout: `https://${repo}/pull/1\n`, stderr: "" });
+      expectCreate(log("create"), "fixture/repo", "feature/x", true);
+      expect(log("create")).toContain(`--body-file\n${body}`);
+    } else {
+      expect(run).toMatchObject({ status: 1, stdout: "", stderr: expect.stringContaining("does not exist") });
+      expect(log("create")).toBe("");
+    }
+    expect(gitState(g, dir)).toEqual(before);
+    expect(log("push")).toBe("");
+    expect(log("fetch")).toBe("");
+  } finally {
+    fixture.cleanup();
+  }
 });
 
 it("--push --dry-run touches no remote or local Git metadata", async () => {

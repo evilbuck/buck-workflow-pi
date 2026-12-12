@@ -18,9 +18,16 @@ tracker through a small state machine of triage roles. The only missing
 
 > Origin: ported from `mattpocock/skills` (`skills/engineering/triage/`, MIT). See `THIRD-PARTY-NOTICES.md` at the repo root.
 
-Reads its tracker and label configuration from `docs/agents/issue-tracker.md`
-and `docs/agents/triage-labels.md`. If either is missing, tell the user to
-run `/b-init-tracker` first.
+Resolve the [issue tracker](../_shared/connectors/issue-tracker.md) for all
+issue operations, and the [code host](../_shared/connectors/code-host.md)
+only when triaging PRs. Read `docs/agents/issue-tracker.md` and
+`docs/agents/triage-labels.md` for destination and role mapping. If either is
+missing, tell the user to run `/b-init-tracker` first. Do not switch backends
+on a missing capability.
+
+Read incoming requests and supporting code. Write tracker comments, labels and
+states only after direction; record explicit rejections per the policy below.
+Report the target link, claim evidence, and read-back of any applied outcome.
 
 If this repo's `issue-tracker.md` has "PRs as a request surface: yes",
 triage covers external PRs too: **a PR is an issue with attached code**,
@@ -75,24 +82,27 @@ language:
 
 ## Show what needs attention
 
-Query the tracker (via `docs/agents/issue-tracker.md`'s CLI conventions)
-and present three buckets, oldest first:
+Use `issue-list` and present three buckets, oldest first:
 
 1. **Unlabeled**: never triaged.
 2. **`needs-triage`**: evaluation in progress.
 3. **`needs-info` with reporter activity since the last triage notes**:
    needs re-evaluation.
 
-When PRs are in scope, include external PRs and tag each line `[PR]` or
-`[issue]`. Discovery surfaces only *external* PRs — an explicitly named PR
+When PRs are in scope, use the code host's PR list and tag each line `[PR]`
+or `[issue]`. Discovery surfaces only *external* PRs; an explicitly named PR
 is always triaged regardless of author.
+For `needs-info` PRs, use the adapter's triage read and complete conversation
+history before deciding whether the reporter replied.
 
 ## Triage a specific issue or PR
 
-1. **Gather context.** Read the full issue/PR (body, comments, labels,
-   author, dates; diff too for a PR). Parse prior triage notes so you don't
-   re-ask resolved questions. Explore the codebase using its domain
-   glossary (`CONTEXT.md`), respecting ADRs in the area. Run two checks:
+1. **Gather context.** Use `issue-view` for an issue. For a PR, use the code
+   host's triage reads and `branch-diff`; require the body, labels, author and
+   dates, plus complete conversation history for prior notes and replies.
+   Parse prior triage notes so you don't re-ask resolved questions. Explore the
+   codebase using its domain glossary (`CONTEXT.md`), respecting ADRs in the
+   area. Run two checks:
    - **Redundancy**: search for an existing implementation of the
      requested behavior by domain concept, not just the request's wording.
      Report where you looked. If found, it's an already-implemented
@@ -118,6 +128,8 @@ is always triaged regardless of author.
    questions at a time, sharpening domain terms and updating `CONTEXT.md`
    / ADRs inline as decisions land.
 5. **Apply the outcome:**
+   Use the selected connector's comment, label and close operations. Verify
+   the exact identity/state after any write.
    - `ready-for-agent`: post an agent brief comment ([AGENT-BRIEF.md](AGENT-BRIEF.md)).
    - `ready-for-human`: same structure as an agent brief, noting why it
      can't be delegated (judgment calls, external access, design

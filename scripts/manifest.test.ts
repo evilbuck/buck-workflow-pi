@@ -126,6 +126,15 @@ describe("skill manifest parity", () => {
     for (const skill of all) checkSkill(skill);
   });
 
+  it.each([
+    ["b-pr", ["code_host"], []],
+    ["fix-pr", ["code_host"], ["issue_tracker"]],
+    ["b-triage", ["issue_tracker"], ["code_host"]],
+    ["b-backlog", [], ["issue_tracker"]],
+  ] as const)("declares the active connector paths for %s", (id, required, optional) => {
+    expect(manifest.skills.find((skill) => skill.id === id)?.connectors).toEqual({ required, optional });
+  });
+
   it("declares uses edges for local assets linked from other skill entrypoints", () => {
     for (const [dir, skills] of [["skills", manifest.skills], ["extras/skills", manifest.extras]] as const) {
       for (const { id, uses } of skills) {

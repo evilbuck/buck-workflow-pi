@@ -16,7 +16,7 @@ Read a description, review finding, or existing plan/spec and related artifacts.
 | Target | Outcome |
 |---|---|
 | `--local` (default) | Write one backlog item and register it in `todo.md` using the procedure below. No tracker reads/writes, commits or pushes. |
-| `--issue` | Follow [External issue handoff](references/tracker-handoff.md) for an approved plan/spec. Retain the local item as well; external issue creation and any required push require explicit authorization. |
+| `--issue` | Follow [External issue handoff](references/tracker-handoff.md) for an approved plan/spec, using the configured [issue tracker](../_shared/connectors/issue-tracker.md). Retain the local item as well; external issue creation and any required push require explicit authorization. |
 
 Reject conflicting target flags. An unambiguous request to file externally selects `--issue`; otherwise use the local default. Work happening now does not belong in the backlog; unclear work belongs in `b-brainstorm` or `b-plan` first. Architecture discussion belongs in `b-arch-qa`; memory of completed work is `b-save`.
 

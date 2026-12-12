@@ -5,6 +5,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Publication from "../../../skills/b-pr/scripts/pr-publication.js";
+import type * as GitHubConnector from "../../../skills/_shared/connectors/github.js";
 
 const captured = {
   calls: [] as Array<[string, unknown?]>,
@@ -60,10 +61,17 @@ vi.mock("../../../skills/b-pr/scripts/pr-publication.js", async (load) => ({
   requireLocalHead: async () => {},
 }));
 
+vi.mock("../../../skills/_shared/connectors/github.js", async (load) => ({
+  ...(await load<typeof GitHubConnector>()),
+  createGitHubPr: async (_cwd: string, input: Record<string, unknown>) => {
+    captured.calls.push(["create-pr", input]);
+    return "https://github.com/fixture/repo/pull/1";
+  },
+}));
+
 vi.mock("../../subprocess.js", () => ({
   execFileCaptured: async (bin: string, args: string[]) => {
     captured.argvByBin.set(bin, args);
-    if (bin === "gh") return { code: 0, stdout: "https://github.com/fixture/repo/pull/1", stderr: "" };
     return {
       code: 0,
       stdout: JSON.stringify({
@@ -134,11 +142,11 @@ describe("b-pr drafting", () => {
       const phases = captured.calls.filter((c) => c[0] === "phase").map((c) => c[1]);
       expect(phases).toContain("preflight…");
       expect(phases).toContain("Synthesizing PR description…");
-      expect(phases).toContain("Creating PR with gh…");
+      expect(phases).toContain("Creating PR…");
       expect(captured.argvByBin.get("bun")?.slice(1)).toEqual(["--base", "main", "--no-cache"]);
-      expect(captured.argvByBin.get("gh")).toEqual(expect.arrayContaining([
-        "create", "--draft", "--base", "main", "--head", "feature/x", "--repo", "github.com/fixture/repo",
-      ]));
+      expect(captured.calls).toContainEqual(["create-pr", expect.objectContaining({
+        draft: true, base: "main", head: "feature/x", repo: "github.com/fixture/repo",
+      })]);
       expect(captured.modelOverrides).toEqual(["provider/pr-test"]);
       // The mocked runOmpModelSession fired a text_delta event through
       // onActivity, which the runner normalized and forwarded to activity.ingest.

@@ -31,3 +31,4 @@ CODE-REVIEW.md
 *.tgz
 bun.lock
 
+/.buck/config.local.json

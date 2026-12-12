@@ -2,6 +2,8 @@
 // Repository selection and read-only GitHub publication evidence for both /b-pr paths.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { createGitHubPr, requireGitHubConnector, runGitHub } from "../../_shared/connectors/github.js";
+import { ConnectorConfigError } from "../../_shared/scripts/config.js";
 
 const exec = promisify(execFile);
 const REPO = /^[A-Z0-9][A-Z0-9-]*\/[A-Z0-9_.-]+$/i;
@@ -11,7 +13,8 @@ const OID = /^[0-9a-f]{40}$/;
 export class PrError extends Error {}
 
 export function prError(error: unknown): string {
-  return error instanceof PrError ? error.message : "Unexpected PR command failure. Check Git and GitHub access, then retry.";
+  return error instanceof PrError || error instanceof ConnectorConfigError
+    ? error.message : "Unexpected PR command failure. Check Git and GitHub access, then retry.";
 }
 
 async function read(
@@ -102,7 +105,7 @@ async function configuredBase(cwd: string, remotes: string[]): Promise<BaseRemot
 }
 
 async function githubJson<T>(cwd: string, args: string[], failure: string): Promise<T> {
-  const stdout = await read(cwd, "gh", ["api", "--hostname", "github.com", ...args], failure);
+  const stdout = await runGitHub(cwd, ["api", "--hostname", "github.com", ...args], failure);
   try {
     return JSON.parse(stdout) as T;
   } catch {
@@ -125,6 +128,7 @@ async function requireGitHubTarget(cwd: string, headRepo: string, repo: string):
 }
 
 export async function previewBase(cwd: string): Promise<BaseRemote & { repo?: string }> {
+  requireGitHubConnector(cwd, "code_host");
   const remotes = (await git(cwd, ["remote"])).split("\n");
   const base = await configuredBase(cwd, remotes);
   if (!remotes.includes(base.remote) && !base.url) return base;
@@ -133,6 +137,7 @@ export async function previewBase(cwd: string): Promise<BaseRemote & { repo?: st
 }
 
 export async function resolveTarget(cwd: string, push = false): Promise<PrTarget> {
+  requireGitHubConnector(cwd, "code_host");
   const remotes = (await git(cwd, ["remote"])).split("\n");
   if (!remotes.includes("origin")) throw new PrError("Cannot verify PR target: configure a GitHub origin.");
   const headRepo = await repoForRemote(cwd, "origin");
@@ -157,6 +162,7 @@ async function requireDirectSsh(cwd: string, failure: string): Promise<void> {
 }
 
 export async function verifiedPushUrl(cwd: string, headRepo: string): Promise<string> {
+  requireGitHubConnector(cwd, "code_host");
   const failure = "Cannot verify origin push transport; use one direct GitHub URL without a transport override.";
   const url = await remoteUrl(cwd, "origin", true);
   if (githubUrl(url) !== headRepo || await repoForRemote(cwd, "origin") !== headRepo) throw new PrError(failure);
@@ -185,6 +191,7 @@ const HEAD_QUERY = `query($owner:String!,$name:String!,$ref:String!){
 }`;
 
 export async function observePublication(cwd: string, target: PrTarget, head: string, sha: string): Promise<string | undefined> {
+  requireGitHubConnector(cwd, "code_host");
   await requireLocalHead(cwd, head, sha);
   if (await repoForRemote(cwd, "origin") !== target.headRepo) {
     throw new PrError("Origin changed after preflight; re-run /b-pr.");
@@ -215,19 +222,37 @@ export function requirePublished(tip: string | undefined, sha: string, head: str
   throw new PrError(`GitHub origin/${head} ${reason}. ${pushHint}`);
 }
 
+function parseCreateArgs([mode, title, bodyFile, draft, ...extra]: string[]) {
+  if (mode !== "--create" || !title || !bodyFile || (draft !== undefined && draft !== "--draft") || extra.length) {
+    throw new PrError("Expected --create <title> <body-file> [--draft].");
+  }
+  return { title, bodyFile, draft: draft === "--draft" };
+}
+
+function requireSameTarget(target: PrTarget, baseRepo?: string, headRepo?: string): void {
+  if (baseRepo !== target.repo || headRepo !== target.headRepo) {
+    throw new PrError("PR target changed after preflight; re-run /b-pr.");
+  }
+}
+
+function publicationArgs([base, head, sha, baseRepo, headRepo, ...create]: string[]) {
+  if (!base || !head || !sha) throw new PrError("Usage: bun pr-publication.ts <base> <head> <head-sha> [<base-repo> <head-repo>]");
+  return { base, head, sha, baseRepo, headRepo, create: create.length ? parseCreateArgs(create) : undefined };
+}
+
 async function publicationCli(): Promise<void> {
-  const [base, head, sha, baseRepo, headRepo] = process.argv.slice(2);
   try {
-    if (!base || !head || !sha) throw new PrError("Usage: bun pr-publication.ts <base> <head> <head-sha> [<base-repo> <head-repo>]");
-    const target = await resolveTarget(process.cwd());
+    const { base, head, sha, baseRepo, headRepo, create } = publicationArgs(process.argv.slice(2));
+    const cwd = process.cwd();
+    const target = await resolveTarget(cwd);
     if (base === head && target.repo === target.headRepo) throw new PrError("PR head and base must be different branches.");
-    if (baseRepo !== undefined && (baseRepo !== target.repo || headRepo !== target.headRepo)) {
-      throw new PrError("PR target changed after preflight; re-run /b-pr.");
-    }
-    const tip = await observePublication(process.cwd(), target, head, sha);
-    requirePublished(tip, sha, head);
-    await requireLocalHead(process.cwd(), head, sha);
-    console.log(JSON.stringify({ repo: target.repo, head: headSelector(target, head) }));
+    if (create || baseRepo !== undefined) requireSameTarget(target, baseRepo, headRepo);
+    requirePublished(await observePublication(cwd, target, head, sha), sha, head);
+    await requireLocalHead(cwd, head, sha);
+    const repo = target.repo;
+    const qualified = headSelector(target, head);
+    if (create) console.log(await createGitHubPr(cwd, { ...create, repo, base, head: qualified }));
+    else console.log(JSON.stringify({ repo, head: qualified }));
   } catch (error) {
     console.error(prError(error));
     process.exitCode = 1;

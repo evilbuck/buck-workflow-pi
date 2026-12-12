@@ -8,6 +8,8 @@
 import { spawn } from "node:child_process";
 import { accessSync, chmodSync, constants, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { githubEnvironment, requireGitHubConnector } from "../../_shared/connectors/github.js";
+import { ConnectorConfigError } from "../../_shared/scripts/config.js";
 
 const THREAD_QUERY =
   "query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor}nodes{id isResolved path line comments(first:100){pageInfo{hasNextPage endCursor}nodes{databaseId url body author{login} createdAt commit{oid}}}}}}}}";
@@ -133,7 +135,7 @@ function runGh(args: string[], label: string): Promise<GhResult> {
   inflight++;
   ensureHeartbeat();
   return new Promise((resolve) => {
-    const child = spawn("gh", args, { env: process.env });
+    const child = spawn("gh", args, { env: githubEnvironment(), stdio: ["ignore", "pipe", "ignore"] });
     const chunks: Buffer[] = [];
     let size = 0;
     let settled = false;
@@ -834,6 +836,11 @@ function inventoryDir(): string {
 
 async function main(): Promise<void> {
   const { repo, owner, name, pr, seenFile } = parseArgs(process.argv.slice(2));
+  try {
+    requireGitHubConnector(process.cwd(), "code_host");
+  } catch (error) {
+    die(3, `error: ${error instanceof ConnectorConfigError ? error.message : "connector configuration unavailable"}`);
+  }
   const seenIds = loadSeenIds(seenFile);
   if (!commandExists("gh")) die(3, "error: gh not found");
   note(`starting ingest for ${repo}#${pr}`);

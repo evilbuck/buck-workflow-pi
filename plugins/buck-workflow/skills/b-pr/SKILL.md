@@ -1,39 +1,37 @@
 ---
 name: b-pr
-description: Create a GitHub pull request from the current feature branch. Resolves and caches the base branch, auto-rebases against it (resolving conflicts in-line), generates a description from the implementation diff — using `.context/**` artifacts only as the research that informed the work (never as part of it) — optionally polishes via a parallel subagent, then creates the PR via `gh` with no confirmation gate.
+description: Create a pull request from the current feature branch. Resolve the code host and base, rebase, and draft the description from the implementation diff with planning artifacts as background. Verify the published head before creating.
 ---
 
 # b-pr: Pull Request Agent
 
-Create a GitHub pull request from the current feature branch with a well-crafted description built from the **implementation** diff (code, config, docs). `.context/**` artifacts (plans, specs, brainstorms, research) are treated strictly as the research and planning that **informed** the work — referenced as background, never listed as part of the implementation.
+Read the branch, implementation diff and relevant planning artifacts to create a pull request. Outside preview, the preflight can fetch, rebase and write a local base cache; PR creation writes to the selected code host. Report the verified PR URL. `.context/**` is background, not implementation.
 
 ## Prerequisites
 
-| Tool | Purpose |
-|---|---|
-| `git` | branch detection, diff, rebase verification |
-| `gh` | PR creation, auth check |
-| `bun` | runs the preflight script (no compile, native TS) |
+Use `git`, `bun`, and a [code host adapter](../_shared/connectors/code-host.md)
+selected from the checkout's [connector config](../_shared/connectors/config-keys.md).
+The built-in preflight selects it before fetch or rebase; stop on an invalid
+configuration or an unsupported publication path. Do not substitute another host.
 
+Resolve `skill_dir` once to the absolute directory containing this loaded
+`SKILL.md`. Use it for both scripts below and keep the feature checkout as the
+working directory so Git and connector config resolve there.
 
 ## Invocation
 
 Plain `/b-pr` never pushes, with or without the Pi/OMP extension. It requires
-the exact local HEAD to be published under the same branch name on GitHub
-`origin`. Pi/OMP's deterministic extension can publish only with `--push`;
-the portable skill does not execute a push, even if passed that flag.
-
-The base defaults to `origin`'s repository. To target an upstream, set
-`GH_REPO=OWNER/REPO` or select a single default Git remote with `gh repo
-set-default`. `GH_REPO` wins when set. GitHub must identify the chosen upstream
-as the fork's parent or source before preflight fetches or rebases.
+the exact local HEAD to be published under the same branch name on `origin`.
+Pi/OMP's deterministic extension can publish only with `--push`; the portable
+skill does not execute a push, even if passed that flag. Follow the selected
+code host adapter for base-repository overrides.
 
 ```
 /b-pr              # resolve base, rebase, gather, verify published HEAD, create
 /b-pr --base main  # override the cached base (re-caches 'main')
 /b-pr --no-cache   # ignore the cached base and show candidates for a fresh selection
 /b-pr --draft      # create as draft PR
-/b-pr --dry-run    # preview with local refs only: no fetch, cache write, rebase, push, or gh
+/b-pr --dry-run    # preview with local refs only: no fetch, cache write, rebase, push, or remote tool
 /b-pr --model <provider/id> # override the extension's conflict-resolution and description model
 /b-pr --push       # extension only: publish to origin first; a rebase may require a lease
 ```
@@ -45,7 +43,7 @@ as the fork's parent or source before preflight fetches or rebases.
 Run the preflight, forwarding any explicit `--base <branch>`, `--no-cache`, and `--dry-run`. It resolves the base in priority order: `--base` flag → **cached base** → candidate detection.
 
 ```bash
-bun skills/b-pr/scripts/pr-preflight.ts  # append the preflight options supplied by the user
+bun "$skill_dir/scripts/pr-preflight.ts"  # append the preflight options supplied by the user
 ```
 
 Branch on the output's `base_source`:
@@ -65,7 +63,7 @@ Branch on the output's `base_source`:
   The user may type a branch not in the list. Re-run with their pick and preserve the original invocation options. The script validates the base and caches it unless previewing:
 
   ```bash
-  bun skills/b-pr/scripts/pr-preflight.ts --base <pick>
+  bun "$skill_dir/scripts/pr-preflight.ts" --base <pick>
   # Keep --dry-run on this and every subsequent preflight call when supplied.
   ```
 
@@ -75,12 +73,12 @@ Override the local base cache with `--base <name>` or ignore it with `--no-cache
 
 ### Phase 2: Rebase + Gather
 
-Outside preview, preflight verifies the GitHub target, fetches the selected base remote, and **rebases automatically** if behind. It never substitutes the fork's base or a local branch for the selected repository's branch. Dirty tracked files are stashed and restored. Preview reads only local refs and configuration; it does not contact GitHub or touch the base cache. Act on the exit code:
+Outside preview, preflight verifies the connector target, fetches the selected base remote, and **rebases automatically** if behind. It never substitutes the fork's base or a local branch for the selected repository's branch. Dirty tracked files are stashed and restored. Preview reads only local refs and configuration; it does not contact the code host or touch the base cache. Act on the exit code:
 
 | Exit | Meaning | Action |
 |---|---|---|
 | 0 | up to date, or clean rebase done | parse JSON, proceed to Phase 3 |
-| 1 | error (not a repo, unverified GitHub target, fetch/rebase failure) | surface the safe `error` from the JSON, stop |
+| 1 | error (not a repo, unverified connector target, fetch/rebase failure) | surface the safe `error` from the JSON, stop |
 | 2 | behind, but `--dry-run` was passed | report, stop |
 | 3 | **rebase conflict** | resolve (below), then re-run this phase |
 
@@ -162,22 +160,10 @@ Return ONLY the polished markdown description. No preamble, no explanation.
 
 ### Phase 5: Create the PR
 
-Immediately before creating, verify the exact `head_sha` in the GitHub API of
-the origin head repository, independently of Git transport.
-
-```sh
-bun skills/b-pr/scripts/pr-publication.ts "$base" "$branch" "$head_sha" "$base_repo" "$head_repo"
-```
-
-Set `base`, `branch`, and `head_sha` from `chosen_base`, `current_branch`, and
-`head_sha`; set `base_repo` and `head_repo` from `pr_target.repo` and
-`pr_target.headRepo`. On failure, stop. When the API reports a missing or stale
-branch, tell the operator to publish the intended commit and retry. Do not push
-for them, even after a rebase.
-
-Use the returned `repo` and `head` verbatim (`owner:branch` for a verified
-fork-to-upstream PR). Log the shape once:
-
+If `--dry-run` was specified, stop after local preflight. Otherwise, the
+[code host `pr-create` operation](../_shared/connectors/code-host.md)
+verifies the published SHA and creates against that exact target. Log the
+shape once:
 ```
 Creating PR:
   Branch: <head> → <base>
@@ -186,31 +172,18 @@ Creating PR:
 
 **PR title**: first commit subject if descriptive, else synthesize a short title from the description's summary. Max 72 chars, Conventional Commits style if the commits use it.
 
-**Body**: write the description to a temp file and pass via `--body-file` to avoid shell quoting:
+Write the description to a temporary file. On the built-in path use:
 
 ```sh
-if ! pr_url=$(GH_PROMPT_DISABLED=1 gh pr create --repo "$repo" --head "$head" --base "$base" --title "$title" --body-file "$body_file" 2>/dev/null); then
-  printf '%s\n' 'gh pr create failed. Check authentication, repository access, and whether a PR already exists.' >&2
-  exit 1
-fi
-if ! printf '%s\n' "$pr_url" | awk -v prefix="https://$repo/pull/" '
-  NR == 1 && index(tolower($0), prefix) == 1 && substr($0, length(prefix) + 1) ~ /^[0-9]+$/ { valid = 1 }
-  END { exit !(NR == 1 && valid) }'; then
-  printf '%s\n' 'gh did not return a verified PR URL. Check whether the PR exists before retrying.' >&2
-  exit 1
-fi
-printf '%s\n' "$pr_url"
+bun "$skill_dir/scripts/pr-publication.ts" "$base" "$branch" "$head_sha" "$base_repo" "$head_repo" \
+  --create "$title" "$body_file"
 ```
 
-Set `body_file` to the temporary description path. Add `--draft` only when
-requested. Never omit `--head` or `--repo`: `gh` must not try to push or fork.
-
-If `--dry-run` was specified, stop after local preflight. Never pass `--dry-run` to `gh pr create`; it can still push.
-
-**If `gh pr create` fails**, report the safe diagnostic, not raw subprocess output. Common issues:
-- No commits between base and head → branch already merged or empty
-- Publication required → report the missing/mismatched ref; the operator handles publication
-- Auth issue → `gh auth login`
+Use `chosen_base`, `current_branch`, `head_sha`, `pr_target.repo` and
+`pr_target.headRepo` from preflight. Append `--draft` only when requested.
+On failure, report the safe diagnostic and stop. For a missing or stale
+published branch, the operator must publish the intended commit and retry.
+On an ambiguous create, verify whether the PR exists before any retry.
 
 ### Phase 6: Report
 

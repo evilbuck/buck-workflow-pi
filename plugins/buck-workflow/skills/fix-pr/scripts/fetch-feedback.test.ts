@@ -129,7 +129,7 @@ function commentPage(hasNextPage: boolean, endCursor: string | null, nodes: unkn
   return { pageInfo: { hasNextPage, endCursor }, nodes };
 }
 
-function run(fixture: unknown, args: string[] = ["acme/widgets", "7"], pathPrefix?: string, outputTmpDir?: string) {
+function run(fixture: unknown, args: string[] = ["acme/widgets", "7"], pathPrefix?: string, outputTmpDir?: string, config?: string) {
   const dir = mkdtempSync(join(tmpdir(), "fix-pr-fetch-"));
   temps.push(dir);
   const bin = join(dir, "bin");
@@ -140,6 +140,10 @@ function run(fixture: unknown, args: string[] = ["acme/widgets", "7"], pathPrefi
   const fixturePath = join(dir, "fixture.json");
   writeFileSync(fixturePath, JSON.stringify(fixture));
   const logPath = join(dir, "gh.log");
+  if (config !== undefined) {
+    mkdirSync(join(dir, ".buck"));
+    writeFileSync(join(dir, ".buck/config.json"), config);
+  }
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: `${bin}:${process.env.PATH ?? ""}`,
@@ -153,7 +157,7 @@ function run(fixture: unknown, args: string[] = ["acme/widgets", "7"], pathPrefi
       .filter((dirName) => dirName.length > 0 && !existsSync(join(dirName, "gh")))
       .join(":");
   }
-  const result = spawnSync("bun", [SCRIPT, ...args], { encoding: "utf8", env });
+  const result = spawnSync("bun", [SCRIPT, ...args], { cwd: dir, encoding: "utf8", env });
   return { dir, result, logPath };
 }
 
@@ -172,6 +176,12 @@ function summaryOf(result: ReturnType<typeof spawnSync>) {
 }
 
 describe("fetch-feedback.ts", () => {
+  it("refuses an explicit alternate code host without calling the GitHub fallback", () => {
+    const { result, logPath } = run({ view: view(), ...emptyLists() }, undefined, undefined, undefined, '{"code_host":"gitlab"}');
+    expect(result).toMatchObject({ status: 3, stdout: "", stderr: expect.stringContaining("code_host: gitlab") });
+    expect(existsSync(logPath)).toBe(false);
+  });
+
   it("merges reviews, comments, and a two-page thread walk without truncating bodies", () => {
     const longBody = `${"X".repeat(250)}\nmore detail`;
     const fixture = {

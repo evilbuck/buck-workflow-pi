@@ -90,6 +90,23 @@ The CLI package ships `extras/` without adding it to Pi/OMP package discovery
 or the Codex plugin. `--extras` adds links only on the installer surfaces
 described in [Install optional skills](howto/install-optional-skills.md).
 
+### Project connectors
+
+GitHub is the zero-config code host and issue tracker. Put project-wide
+selectors in `.buck/config.json` and gitignored personal overrides in
+`.buck/config.local.json`. Both are secret-free. See the
+[connector configuration](../skills/_shared/connectors/config-keys.md)
+and [operation contracts](../skills/_shared/connectors/README.md) for supported
+selectors and where an installed native tool is needed. Logs are contract-only.
+
+Follow [Select a connector for a checkout](howto/select-a-connector.md) to set
+a selector and verify the effective choice locally.
+
+`b-backlog --local` never opens a tracker connection; `--issue` selects the
+issue tracker and keeps its explicit approval and send-once receipt. `fix-pr`
+selects the code host for feedback and uses the issue tracker only for
+`--issues-only`; `--plan-only` does not mutate Git or the tracker.
+
 ## Runtime package mapping
 
 Pi and OMP discover slash commands differently. This package keeps one

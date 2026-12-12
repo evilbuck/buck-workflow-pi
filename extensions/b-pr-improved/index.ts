@@ -3,14 +3,14 @@
  *
  * Deterministic, code-driven PR creation — the extension counterpart to the
  * b-pr skill. The whole flow is orchestrated in code (not agent-interpreted
- * prose): it reuses skills/b-pr/scripts/pr-preflight.ts for the git/gh plumbing
+ * prose): it reuses skills/b-pr/scripts/pr-preflight.ts for the Git and connector plumbing
  * (base cache, fetch, rebase, conflict detection, gather) and invokes the model
  * inline via createAgentSession for the two steps that need intelligence —
  * conflict resolution and PR-description synthesis — then creates the PR from a published head.
  *
  * Unlike the deprecated b-flow (xstate orchestration), this is a single
  * self-contained command. The deterministic
- * core (cache / fetch / rebase / conflict-detect / push / gh) always works;
+ * core (cache / fetch / rebase / conflict-detect / push / create) always works;
  * the AI steps degrade gracefully if no model is available.
  *
  * Pi/OMP dispatch /b-pr here when loaded. Otherwise the prompt loads the
@@ -25,6 +25,7 @@ import { execFileCaptured } from "../subprocess.js";
 import { execGit } from "../git-exec.js";
 import { createActivity, type Activity, type ActivityEvent } from "../extension-activity.js";
 import { runOmpModelSession } from "../omp-models.js";
+import { createGitHubPr } from "../../skills/_shared/connectors/github.js";
 import {
   headSelector, observePublication, PrError, prError, requireLocalHead, requirePublished, verifiedPushUrl, type PrTarget,
 } from "../../skills/b-pr/scripts/pr-publication.js";
@@ -38,7 +39,7 @@ const DESCRIPTION_PROMPT = join(HERE, "..", "..", "skills", "b-pr", "description
 
 const MAX_CONFLICT_ATTEMPTS = 20;
 
-// ---------- git / gh helpers ----------
+// ---------- Git helpers ----------
 
 
 async function execGitPush(args: string[], cwd: string): Promise<void> {
@@ -381,22 +382,6 @@ async function publishWithOptIn(
   await pushBranchIfAhead(cwd, head, sha, tip, url, rebased);
 }
 
-async function createPr(
-  cwd: string, target: PrTarget, base: string, head: string, title: string, description: string, draft: boolean,
-): Promise<string> {
-  const args = ["pr", "create", "--repo", target.repo, "--base", base, "--head", headSelector(target, head),
-    "--title", title, "--body", description];
-  if (draft) args.push("--draft");
-  const gh = await execFileCaptured("gh", args, cwd);
-  if (gh.code !== 0) throw new PrError("gh pr create failed. Check authentication, repository access, and whether a PR already exists.");
-  const link = gh.stdout.trim();
-  const prefix = `https://${target.repo}/pull/`;
-  if (!link.toLowerCase().startsWith(prefix) || !/^\d+$/.test(link.slice(prefix.length))) {
-    throw new PrError("gh did not return a verified PR URL. Check whether the PR exists before retrying.");
-  }
-  return link;
-}
-
 async function runBPr(args: string, ctx: { cwd: string; ui: CommandUI }): Promise<void> {
   const cwd = ctx.cwd;
   const notify = ctx.ui.notify;
@@ -429,9 +414,10 @@ async function runBPr(args: string, ctx: { cwd: string; ui: CommandUI }): Promis
     requirePublished(await observePublication(cwd, target, head, sha), sha, head);
     await requireLocalHead(cwd, head, sha);
 
-    // 3. Create the PR via gh.
-    activity.phase("Creating PR with gh…");
-    const link = await createPr(cwd, target, base, head, title, description, opts.draft);
+    activity.phase("Creating PR…");
+    const link = await createGitHubPr(cwd, {
+      repo: target.repo, base, head: headSelector(target, head), title, body: description, draft: opts.draft,
+    });
     activity.succeed(`✅ PR created: ${link}`);
   } catch (e: unknown) {
     notify(`PR creation stopped: ${prError(e)}`, "warning");

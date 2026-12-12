@@ -19,6 +19,7 @@ type Execute = (
   params: { repo: string; number: number; seenIds?: string[] },
   signal?: AbortSignal,
   onUpdate?: (update: ToolResult) => void,
+  context?: { cwd: string },
 ) => Promise<ToolResult>;
 
 type WiredTool = { name: string; execute: Execute };
@@ -46,6 +47,21 @@ afterEach(() => {
 });
 
 describe("fix_pr_feedback", () => {
+  it("refuses a non-GitHub connector in the tool context before spawning the fetcher", async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), "feedback-connector-"));
+    cleanup.push(root);
+    await fs.mkdir(join(root, ".buck"));
+    await fs.writeFile(join(root, ".buck/config.json"), '{"code_host":"bitbucket"}');
+    const spawn = vi.fn();
+    const result = await toolFrom({ spawn }).execute(
+      "unsupported-host", { repo: "acme/widgets", number: 42 }, undefined, undefined, { cwd: root },
+    );
+    expect(result.details).toMatchObject({
+      error: true, code: "fetch_failed", message: expect.stringContaining("code_host: bitbucket"),
+    });
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
   it("passes seen IDs in a private file and returns only the compact CLI summary", async () => {
     const child = new FakeChild();
     const spawn = vi.fn((_bin: string, args: string[]) => {

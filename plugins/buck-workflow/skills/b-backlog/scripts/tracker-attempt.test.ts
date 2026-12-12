@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -119,4 +119,22 @@ it("keeps the approval checkout-private without releasing the branch-wide send c
   expect(foreign("ack", pending.revision, url).stderr).toContain("approval snapshot is unavailable in this checkout");
   expect(foreign("begin", repo, draft).stderr).toContain("already exists");
   expect(JSON.parse(attempt("status").stdout)).toMatchObject({ state: "pending", revision: pending.revision });
+});
+
+it("refuses new GitHub claims for a different configured tracker without preventing reconciliation", () => {
+  const { cwd, saveDraft, attempt } = fixture();
+  const draft = saveDraft(null, "# Approved issue body\n");
+  mkdirSync(join(cwd, ".buck"));
+  const config = join(cwd, ".buck/config.json");
+  writeFileSync(config, '{"issue_tracker":"linear"}');
+  expect(attempt("begin", repo, draft)).toMatchObject({
+    status: 1, stdout: "", stderr: expect.stringContaining("issue_tracker: linear"),
+  });
+  expect(JSON.parse(attempt("status").stdout)).toBeNull();
+
+  writeFileSync(config, '{"issue_tracker":"github"}');
+  const { revision } = JSON.parse(attempt("begin", repo, draft).stdout);
+  writeFileSync(config, '{"issue_tracker":"linear"}');
+  expect(JSON.parse(attempt("status").stdout)).toMatchObject({ state: "pending", revision, repo });
+  expect(JSON.parse(attempt("ack", revision, url).stdout)).toMatchObject({ state: "acknowledged", issueUrl: url });
 });

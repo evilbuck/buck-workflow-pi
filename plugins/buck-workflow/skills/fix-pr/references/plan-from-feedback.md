@@ -1,6 +1,14 @@
 # Plan only — PR feedback to implementation plan
 
-Use one exhaustive inventory already supplied as offline evidence or obtained with the parent skill's `fix_pr_feedback`/`scripts/fetch-feedback.ts` contract. Take the PR number, title, URL and pinned `headRefOid` from that inventory; refuse partial/failed ingest. A `pr://` preview is not an inventory. Do not create/switch a worktree, change source, stage, commit, push, reply, resolve threads, file issues, or wait for a review. Read pinned source only when already available and necessary to distinguish conflicts; mark otherwise unverified claims as such.
+If an exhaustive inventory was supplied offline, use it without resolving a
+live connector or contacting the code host. Otherwise, select a compatible
+collector using the [exhaustive feedback contract](../../_shared/connectors/code-host.md#exhaustive-feedback-contract)
+and obtain one inventory. Take the PR number, title, URL and pinned `headRefOid`
+from that inventory; refuse partial/failed ingest. A native preview is not an
+inventory. Do not create/switch a worktree, change source, stage, commit, push,
+reply, resolve threads, file issues, or wait for a review. Read pinned source
+only when already available and necessary to distinguish conflicts; mark
+otherwise unverified claims as such.
 
 ## 1. Inventory, classify and group
 
@@ -18,4 +26,4 @@ Resolve `YYYY-MM-DD.<pr-number>-<kebab-title>` or the explicitly selected subjec
 
 Follow `b-plan` with `plan-pr-solutions.md` as the logical name; a subsequent run revises that plan in place. Include PR URL and pinned head, the user goal, approved groups with comment links, counts/dispositions, scope and exclusions, affected paths, acceptance checks, risks, and unresolved questions. If material scope exceeds one slice, use `b-phase` when available to produce a phases overview and discrete phase artifacts; otherwise state why handoff still needs phasing. Stop at the plan or the recorded zero-work outcome.
 
-Read back the exact retained revisions. Report the pin, comment counts by disposition, approved groups, plan/phase references, and no Git or GitHub mutations. Use `b-proof-of-done` for evidence. In offline/fixture use, the only writes are to the isolated workflow adapter; return the same proof without contacting GitHub.
+Read back the exact retained revisions. Report the pin, comment counts by disposition, approved groups, plan/phase references, and no Git or code host mutations. Use `b-proof-of-done` for evidence. In offline/fixture use, the only writes are to the isolated workflow adapter; return the same proof without contacting the code host.

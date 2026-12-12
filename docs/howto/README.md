@@ -22,6 +22,7 @@ steps, then **Eat** — the check that it worked.
 1. [Run a portable code review with a chosen lens](run-portable-code-review.md)
 2. [Turn PR feedback into a plan](plan-from-pr-feedback.md)
 3. [Hand off an approved plan as a tracker issue](hand-off-a-tracker-issue.md)
+4. [Select a connector for a checkout](select-a-connector.md)
 
 ## Durable workflow state
 
