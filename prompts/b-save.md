@@ -6,8 +6,6 @@ description: Record session history — checkpoint memory, backlog, cross-refere
 
 $ARGUMENTS
 
-Load and follow the `b-save` skill:
-
-```
-skills/b-save/SKILL.md
-```
+Pi and OMP run the deterministic `/b-save` extension when it is loaded.
+Otherwise, load the installed `b-save` skill with the arguments above
+(`../skills/b-save/SKILL.md` relative to this prompt's source, not the working directory).

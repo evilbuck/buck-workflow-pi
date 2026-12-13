@@ -1,1 +1,0 @@
-../prompts/b-pr-review-2-issues.md

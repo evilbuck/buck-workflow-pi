@@ -58,6 +58,14 @@ describe("code-review wire", () => {
     expect(notifications.join("\n")).toMatch(/Invalid arguments.*max-passes/);
   });
 
+  it.each(["--mode=universal", "--mode adversarial", "--mode=release", "--mode"])(
+    "routes %s to the portable skill before reading context or touching the repo",
+    async (flag) => {
+      const notifications = await handlerNotifications(`--context @/nonexistent --prune ${flag}`, HERE);
+      expect(notifications).toEqual([expect.stringMatching(/Invalid arguments.*\/skill:code-review/)]);
+    },
+  );
+
   it("review_exec tool delegates to onCommand and does not invent evidence ids", async () => {
     const onCommand = async () => ({
       command_id: "git-status",
@@ -129,7 +137,7 @@ describe("handler-level command runs", () => {
   it("runs the wired loop end to end far enough to fail outside a git checkout", async () => {
     const nowhere = mkdtempSync(join(tmpdir(), "wire-nowhere-"));
     cleanup.push(nowhere);
-    const notifications = await handlerNotifications("--persona balanced", nowhere);
+    const notifications = await handlerNotifications("", nowhere);
     const text = notifications.join("\n");
     expect(text).toMatch(/Reviewer: /);
     expect(text).toMatch(/non-bare git checkout/);
@@ -157,6 +165,14 @@ describe("parseArgs", () => {
     expect(parsed.resume).toBe(true);
     expect(parsed.prune).toBe(false);
     expect(parsed.reviewerModel).toBeUndefined();
+  });
+
+  it("keeps lens-like text inside quoted and attached argument values", () => {
+    expect(parseArgs(`--context="do not pass --mode=release" --replace-reviewer-prompt 'mention --mode adversarial' --base=main`))
+      .toMatchObject({ context: "do not pass --mode=release", replaceReviewerPrompt: "mention --mode adversarial", base: "main" });
+    expect(parseArgs("--context=--mode --max-passes 2")).toMatchObject({ context: "--mode", maxPasses: 2 });
+    expect(parseArgs(String.raw`--context "quote \"--mode=release\" in the manual" --prune`))
+      .toMatchObject({ context: 'quote "--mode=release" in the manual', prune: true });
   });
 
   it("rejects out-of-range temperatures and blocking tiers", () => {

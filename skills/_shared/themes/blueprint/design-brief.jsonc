@@ -1,8 +1,8 @@
 // A second, dark design language for single-file presentation/facilitation decks —
 // sits alongside `skills/_shared/design-brief.jsonc` (the warm-paper light brief),
 // not inside it. `design-brief.jsonc` stays the sole brief wired into
-// `scripts/render-design-tokens.ts` / `scripts/design-language.test.ts` and their
-// two consumer templates (b-blueprint, b-present); this file is NOT spliced by
+// `scripts/render-design-tokens.ts` / `scripts/design-language.test.ts` and its
+// single consumer template (b-blueprint); this file is NOT spliced by
 // that pipeline yet (see `ambiguities` below) and NOT a replacement for it.
 //
 // Use `design-brief.jsonc` (warm-paper) for briefing packages, blueprints, reports,

@@ -48,14 +48,14 @@ function makeRepo(): string {
   g(["add", "-A"]);
   g(["commit", "-qm", "init"]);
   g(["checkout", "-q", "-b", "feature/x"]);
-  // b-commit-improved's fallbackDraft writes to .context/draft-commit.md.
+  // The commit command's fallback draft writes to .context/draft-commit.md.
   mkdirSync(join(dir, ".context"), { recursive: true });
   writeFileSync(join(dir, "feature.txt"), "hello\n");
   g(["add", "-A"]);
   return dir;
 }
 
-describe("b-commit-improved activity lifecycle", () => {
+describe("b-commit activity lifecycle", () => {
   beforeEach(() => {
     captured.calls = [];
     captured.handle = null;
@@ -73,7 +73,7 @@ describe("b-commit-improved activity lifecycle", () => {
         registerTool: vi.fn(),
       } as unknown as Parameters<typeof wire>[0];
       wire(api);
-      const handler = commands.get("b-commit-improved")?.handler;
+      const handler = commands.get("b-commit")?.handler;
       if (!handler) throw new Error("not registered");
       await handler("", {
         cwd: dir,
@@ -82,7 +82,7 @@ describe("b-commit-improved activity lifecycle", () => {
       const creates = captured.calls.filter((c) => c[0] === "create");
       expect(creates).toHaveLength(1);
       const opts = creates[0]?.[1] as { command?: string };
-      expect(opts?.command).toBe("b-commit-improved");
+      expect(opts?.command).toBe("b-commit");
       const phases = captured.calls.filter((c) => c[0] === "phase").map((c) => c[1]);
       expect(phases.some((p) => typeof p === "string" && /preflight/i.test(p))).toBe(true);
       expect(captured.calls.filter((c) => c[0] === "dispose")).toHaveLength(1);

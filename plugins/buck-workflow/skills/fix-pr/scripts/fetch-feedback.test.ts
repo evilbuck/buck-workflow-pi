@@ -129,7 +129,7 @@ function commentPage(hasNextPage: boolean, endCursor: string | null, nodes: unkn
   return { pageInfo: { hasNextPage, endCursor }, nodes };
 }
 
-function run(fixture: unknown, args: string[] = ["acme/widgets", "7"], pathPrefix?: string, outputTmpDir?: string) {
+function run(fixture: unknown, args: string[] = ["acme/widgets", "7"], pathPrefix?: string, outputTmpDir?: string, config?: string) {
   const dir = mkdtempSync(join(tmpdir(), "fix-pr-fetch-"));
   temps.push(dir);
   const bin = join(dir, "bin");
@@ -140,6 +140,10 @@ function run(fixture: unknown, args: string[] = ["acme/widgets", "7"], pathPrefi
   const fixturePath = join(dir, "fixture.json");
   writeFileSync(fixturePath, JSON.stringify(fixture));
   const logPath = join(dir, "gh.log");
+  if (config !== undefined) {
+    mkdirSync(join(dir, ".buck"));
+    writeFileSync(join(dir, ".buck/config.json"), config);
+  }
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: `${bin}:${process.env.PATH ?? ""}`,
@@ -153,7 +157,7 @@ function run(fixture: unknown, args: string[] = ["acme/widgets", "7"], pathPrefi
       .filter((dirName) => dirName.length > 0 && !existsSync(join(dirName, "gh")))
       .join(":");
   }
-  const result = spawnSync("bun", [SCRIPT, ...args], { encoding: "utf8", env });
+  const result = spawnSync("bun", [SCRIPT, ...args], { cwd: dir, encoding: "utf8", env });
   return { dir, result, logPath };
 }
 
@@ -167,11 +171,17 @@ function summaryOf(result: ReturnType<typeof spawnSync>) {
     inventoryPath: string;
     number: number;
     counts: Record<string, number>;
-    candidates: Array<{ id: string; source: string; claim: string; seen: boolean }>;
+    candidates: Array<{ id: string; source: string; seen: boolean }>;
   };
 }
 
 describe("fetch-feedback.ts", () => {
+  it("refuses an explicit alternate code host without calling the GitHub fallback", () => {
+    const { result, logPath } = run({ view: view(), ...emptyLists() }, undefined, undefined, undefined, '{"code_host":"gitlab"}');
+    expect(result).toMatchObject({ status: 3, stdout: "", stderr: expect.stringContaining("code_host: gitlab") });
+    expect(existsSync(logPath)).toBe(false);
+  });
+
   it("merges reviews, comments, and a two-page thread walk without truncating bodies", () => {
     const longBody = `${"X".repeat(250)}\nmore detail`;
     const fixture = {
@@ -267,6 +277,23 @@ describe("fetch-feedback.ts", () => {
     const log = readFileSync(logPath, "utf8");
     expect(log).toContain("after=c1");
     expect(log).toContain("after=t1");
+  });
+
+  it("preserves distinct original bodies privately even when their collapsed claims match", () => {
+    const multiline = "private-marker\r\n\tDo not copy this.";
+    const singleLine = "private-marker Do not copy this.";
+    const comments = [multiline, singleLine, multiline, multiline].map((body, i) => ({
+      id: 50 + i, html_url: `https://example.test/c/${50 + i}`, user: { login: i === 3 ? "bob" : "alice" }, body,
+    }));
+    const { result, logPath } = run({ ...emptyLists(), view: view(), issueComments: [comments] });
+    const summary = summaryOf(result);
+    const inventory = JSON.parse(readFileSync(summary.inventoryPath, "utf8"));
+    expect(inventory.items.map((item: { rawBody: string }) => item.rawBody)).toEqual([multiline, singleLine, multiline, multiline]);
+    expect(inventory.items.map((item: { claim: string }) => item.claim)).toEqual([singleLine, singleLine, singleLine, singleLine]);
+    expect(inventory.items.map((item: { exactBodyDuplicateOf?: object }) => item.exactBodyDuplicateOf))
+      .toEqual([undefined, undefined, { source: "conversation", id: "50" }, undefined]);
+    expect(statSync(summary.inventoryPath).mode & 0o777).toBe(0o600);
+    expect(`${result.stdout}${result.stderr}${readFileSync(logPath, "utf8")}`).not.toContain("private-marker");
   });
 
   it("marks a path-and-line joined resolved thread and omits it from candidates", () => {

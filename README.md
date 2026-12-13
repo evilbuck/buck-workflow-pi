@@ -123,6 +123,13 @@ bun scripts/install.ts
 - Symlinks `skills/<name>/` directories for Claude Code, OpenCode, Grok Build, Antigravity, and ZCode
 - Idempotent — re-run anytime, existing correct symlinks are skipped
 
+**Optional extras:** `extras/` ships with the package but is excluded from
+default installs. `--extras` adds skills for Claude Code, OpenCode, Grok
+Build, and Antigravity, and adds commands for Claude Code, OpenCode, and Grok
+Build only. Pi, OMP, and Codex still discover skills through their packages
+or plugin. See [Install optional skills](docs/howto/install-optional-skills.md)
+to preview, install, and verify the extra links.
+
 **Check what you actually have:**
 
 ```bash
@@ -149,6 +156,7 @@ works as a guard in a script.
 | Flag | Purpose |
 |------|---------|
 | `--dry-run` | Print planned symlinks, write nothing |
+| `--extras` | Include optional skills and commands on supported surfaces; combine with `--dry-run` or `--verify` |
 | `--force` | Replace real files at destination (e.g., chezmoi-managed configs) |
 | `--source <path>` | Repo root symlinks resolve from (default: auto-detect) |
 | `--harness <id,...>` | Wire only these harnesses, even when their detect directory is not present yet |
@@ -187,14 +195,14 @@ Most agents load both global and project-level files — the project-level one e
 
 1. **Canonical skills** (`skills/`) — Portable workflow logic. Agent-neutral Markdown files that define *how* each workflow behaves. These are the source of truth.
 2. **Thin wrappers** (`prompts/` + `commands/`) — Agent-native invocation surface. Pi reads `prompts/*.md` as slash commands. OMP reads the test-enforced one-to-one `commands/*.md` symlink mirror, so every slash-command body has one source in `prompts/`.
-3. **Runtime automation** (`extensions/index.ts`) — Composed Pi/OMP extension surface: model auto-switch, TPS tracking, deterministic commands, the local `/code-review` iteration loop, and the opt-in plan-artifact bridge. Historical subsystems that remain under `extensions/` (including `extensions/buck-loop/`) are not wired by the package manifest; autonomous phased runs in OMP use `/b-loop <subject>` (`prompts/b-loop.md` + `skills/b-loop/`).
+3. **Runtime automation** (`extensions/index.ts`) — Composed Pi/OMP extension surface: model auto-switch, TPS tracking, deterministic commands, the local `/code-review` iteration loop, and the opt-in plan-artifact bridge. Phased plans execute stage-by-stage (`/b-phase` + `/b-build`, or one composed `/b-full-orchestration` run).
 
 **Runtime mapping:**
 
 - **Pi `/b-*` commands** → prompt templates in `prompts/` that invoke skills in `skills/`
 - **OMP `/b-*` commands** → symlinks in `commands/` that point to the same prompt templates
 - **Runtime hooks** → `extensions/index.ts` only: model auto-switch for phased plans, token-per-second tracking, deterministic commands, local `/code-review` iteration, and the opt-in plan-artifact bridge
-- **`/b-save`** → wired extension command (`extensions/b-save/`, `pi.registerCommand("b-save")`) with prompt loaders `prompts/b-save.md` and `prompts/b-save-improved.md` both reading `skills/b-save/SKILL.md`. There is no `extensions/b-save-improved/` directory and no `/b-save-improved` extension command. Run it before `/b-commit`.
+- **`/b-save`, `/b-commit`, `/b-pr`** → the extension takes precedence in Pi/OMP. Without it, the same commands load their portable skills. Run `/b-save` before `/b-commit`.
 
 ### Cross-Agent Parallels
 
@@ -232,10 +240,8 @@ Type `/b-` in Pi or OMP to see the Buck workflow slash commands. Each prompt com
 | `/b-research` | `b-research` | External/web research, source collection, evidence capture |
 | `/b-capture` | `b-capture` | Note-taking mode — dump as we go via subagent; no polish until told |
 | `/b-nasa-prd` | `b-nasa-prd` | Write or audit a PRD to NASA's requirement-quality standard (SEH Appendix C) |
-| `/b-plan` | `b-plan` | Plan standalone or inside the full workflow; detect missing companions |
-| `/b-plan-update` | `b-plan-update` | Apply new context, artifacts, and scope changes to an existing plan in place |
+| `/b-plan` | `b-plan` | Create a bounded plan or revise the selected subject's plan in place |
 | `/b-phase` | `b-phase` | Break a large plan into sequential, independently-verifiable phases |
-| `/b-present` | `b-present` | Generate async-readable presentation package |
 | `/b-build` | `b-build` (standard mode) | Standard implementation — smallest safe code change |
 | `/b-build-hard` | `b-build` (hard mode) | Complex, ambiguous, or higher-risk implementation |
 | `/b-graph` | `b-graph` | Run a task as a graph of bounded, verifiable nodes — parallel subagent dispatch, evidence-gated edges, node-level retries |
@@ -246,12 +252,15 @@ Type `/b-` in Pi or OMP to see the Buck workflow slash commands. Each prompt com
 | `/b-wizard` | `b-wizard` | Generate an interactive bash wizard for human-only setup steps (credentials, dashboards, cutovers) |
 | `/b-init-tracker` | `b-init-tracker` | Configure this repo's issue tracker + triage labels (idempotent) |
 | `/b-triage` | `b-triage` | Triage an inbound issue/PR — verify, grill if needed, write a behavioural agent brief |
-| `/b-pr` | `b-pr` | Create a GitHub PR from the current feature branch — base resolution, rebase, diff-generated description |
-| `/b-pr-review-2-issues` | `b-pr-review-2-issues` | PR review comments → classified, grouped plan artifact (no issues created) |
+| `/b-pr` | `b-pr` | Create a GitHub PR from the current feature branch — base resolution, rebase, diff-generated description, optional `/b-walk-ui` screenshots |
+| `/b-walk-ui` | `b-walk-ui` | Non-judgmental visual tour or branch-vs-main before/after UI capture (`--changes`, `--light`) with screenshots and objective notes |
+| `/b-qa` | `b-qa` | Interactive live visual QA (`--criteria`, `--smoke`, `--before-after`) with retry-Fail-twice invariant and self-contained filterable HTML verdict report |
+| `/b-backlog` | `b-backlog` | Register a local item (`--local`, default) or hand off a plan to the tracker (`--issue`) |
 | `/b-review` | `b-review` | Review implementation for correctness and regressions |
-| `/code-review` | `code-review` | Portable prompt: release-PR review; with the Pi/OMP extension loaded, the same command name runs the bounded local Reviewer → optional Fixer → fresh-Reviewer loop |
-| `/code-review-universal` | `code-review-universal` | Universal PR review — one atomic severity-tagged GitHub review with inline comments |
-| `/adversarial-review` | `adversarial-review` | Prove-it-fails review of one PR — asks post vs local; post leaves inline comments on exact diff lines |
+| `/code-review` | `code-review` | Portable modes: `universal`, `adversarial`, `release`, `simplicity`. With Pi/OMP's extension loaded use `/skill:code-review --mode=<name>`; `/code-review` remains the local review/fix loop |
+| `/review-simplicity` | `review-simplicity` | Adversarial Challenger vs. Defender vs. Judge simplicity court (burden of proof on complexity; cuts mechanisms, never requirements; `--apply` standalone) |
+| `/teach-me` | `teach-me` | Structured plain-English walkthrough (ground truth → 1000ft view → zoom in → how it fits → optional deeper/quiz loop) |
+| `/plain-english` | `plain-english` | Pure tone filter stripping jargon while keeping 100% of facts and zero preamble |
 | `/b-docs` | `b-docs` | Update living docs (conventions, decisions, language) when b-review flags impact |
 | `/b-howto` | `b-howto` | Diátaxis how-to guides in `docs/howto/` — one action per file, numbered steps, last step Eat |
 | `/b-recap` | `b-recap` | Summarize the session plus branch delta (commits and staged/unstaged/untracked work) in one read-only page (<500 words) |
@@ -264,24 +273,25 @@ Every `commands/*.md` entry is a symlink to the matching `prompts/*.md` source. 
 
 ### Extension-Backed Commands
 
-When the package extension is loaded (Pi/OMP), five commands use wired runtime implementations instead of only following prompt text:
+When the package extension is loaded (Pi/OMP), four commands use wired runtime implementations instead of only following prompt text:
 
 | Command | Backing | Skill fallback |
 |---------|---------|----------------|
-| `/b-commit-improved` | `extensions/b-commit-improved/` | `git-commit` skill |
-| `/b-save` | `extensions/b-save/` | `b-save` skill (`prompts/b-save-improved.md` is a prompt alias, not a second command) |
-| `/b-pr-improved` | `extensions/b-pr-improved/` | `b-pr` skill |
-| `/b-kamal-release` | `extensions/b-kamal-release/` | — |
-| `/code-review` | `extensions/code-review-iteration/` | Portable `code-review` prompt/skill (release-PR workflow) |
+| `/b-commit` | `extensions/b-commit-improved/` | `git-commit` skill |
+| `/b-save` | `extensions/b-save/` | `b-save` skill |
+| `/b-pr` | `extensions/b-pr-improved/` | `b-pr` skill |
+| `/code-review` | `extensions/code-review-iteration/` | Portable `code-review` prompt/skill (release by default; selectable universal, adversarial, and simplicity lenses) |
 
-### Pure Prompt Commands
-
-| Command | Purpose |
-|---------|---------|
-| `/b-loop <subject>` | Autonomous OMP `eval` phased-plan runner via installed `skills/b-loop/scripts/eval-buck-loop.ts` (`repo-files`, named Git branch, discrete phases, crash recovery across shared `starting`/`working`/`finished`/`verified` milestones, and built-in `close-verified` commit folding) |
-| `/b-save` | Write `.context/memory` + backlog/index/cross-refs; on OMP, also `retain` session facts when tools exist; non-OMP agents optionally re-index via the configured Memory Search Tool |
+Plain `/b-pr` checks the already-published `origin` head through the GitHub API; it never pushes. It can target a verified upstream configured with `GH_REPO` or `gh repo set-default`. Pi/OMP's `--push` opts into publication; `--push --dry-run` reads local refs only.
 
 ### Skills
+
+Harnesses discover core skills at `skills/<name>/SKILL.md`, regardless of
+tier. [The skill manifest](skills/manifest.json) classifies them as
+**composite** workflows (coordinate skills or stages), **atomic** skills
+(one reusable job), or **supporting** material (shared internals).
+See [Skill catalog](docs/buck-workflow.md#skill-catalog) for maintenance rules
+and the curated Codex subset.
 
 | Skill | Purpose |
 |-------|---------|
@@ -295,8 +305,7 @@ When the package extension is loaded (Pi/OMP), five commands use wired runtime i
 | `b-research` | Investigate external sources — APIs, libraries, documentation, web resources (includes optional Crawl4AI bulk extraction) |
 | `b-capture` | Note-taking mode — user dumps, subagent writes messy notes as-we-go (or single-file checkpoint mode via `--single-file <path>`); polish deferred until told |
 | `b-nasa-prd` | NASA-standard PRD authoring and audit — shall/will/should, tolerances, traceable and verifiable requirements (bundled Appendix C source) |
-| `b-plan` | Create a bounded plan standalone or within the full workflow; detect missing companions |
-| `b-plan-update` | Update an existing plan in place — interweave additions, remove with review, revision log |
+| `b-plan` | Create or revise a bounded plan; preserve old scope pending removal approval and record revisions |
 | `b-build` | Implement well-defined work (standard or hard mode) |
 | `b-graph` | Execute a task as a graph of bounded nodes — split first, dispatch in parallel, gate on evidence, retry nodes not batches; resumable via graph.md/checks.md/progress.md (not bundled in the Codex plugin) |
 | `b-iterate` | Quick follow-up fixes, polish, review-loop edits |
@@ -305,43 +314,35 @@ When the package extension is loaded (Pi/OMP), five commands use wired runtime i
 | `codebase-design` | Deep-module design vocabulary (module/interface/depth/seam/adapter/leverage/locality), deletion test, design-it-twice fan-out (skill-only, no slash wrapper) |
 | `b-handoff` | Portable seed doc for a different agent/harness/machine — writes to OS temp dir, suggested-skills section, redacts secrets |
 | `writing-for-agents` | Reference for authoring skills/AGENTS.md/CLAUDE.md — context vs cognitive load, information hierarchy, completion criteria, leading words, no-op test, prompt-the-positive (skill-only, no slash wrapper) |
-| `anthropic-svn` | Concise replies for Anthropic models (Opus, Sonnet, Haiku) — result first, shallow bullets, path references, necessary caveats and requested depth. Model-invoked on Claude; skill-only, no slash wrapper |
 | `b-wizard` | Generates a bash wizard walking a human through credential/dashboard/cutover steps only they can perform; `template.sh` does the work |
 | `b-init-tracker` | Configures docs/agents/issue-tracker.md + triage-labels.md and an idempotent AGENTS.md managed block (Sections A+B of the upstream setup skill; domain docs are b-docs' job) |
 | `b-triage` | Redundancy/prior-rejection check → verify the claim → grill → durable behavioural agent brief (no file paths/line numbers) → produces the ready-for-agent state b-auto-fix consumes |
-| `b-issue-create` | Turn the active plan/spec/research into an AFK-ready GitHub issue, linked back into `.context/` (skill-only) |
 | `b-auto-fix` | Auto-fix a `ready-for-agent` GitHub issue via b-research → b-plan → b-build → b-review (skill-only) |
-| `b-backlog` | Delegate backlog-item authoring + `todo.md` registration to a subagent (skill-only) |
+| `b-backlog` | Register deferred work locally, or retain and file an authorized AFK-ready issue handoff |
 | `b-review` | Review implementation for correctness and regressions |
-| `b-proof-of-done` | Require direct, current proof of every requested outcome before calling a task done; otherwise keep iterating or report blocked (skill-only, model-invoked) |
+| `b-proof-of-done` | Require direct, current proof of every requested outcome before calling a task done (recognizing `/b-qa` verdict artifacts as direct UI proof); otherwise keep iterating or report blocked (skill-only, model-invoked) |
+| `b-walk-ui` | Objective visual tour and branch-vs-main before/after UI capture (`--changes`, `--light`) — frames before prose, zero Pass/Fail verdicts |
+| `b-qa` | Interactive visual QA against criteria/tickets/smoke lists — retries Fail twice from fresh start, requires proof for Pass, renders a self-contained filterable HTML verdict doc |
 | `b-docs` | Update living documentation (CONTEXT.md, docs/adr/, conventions block, docs/) from implementation |
 | `b-howto` | Diátaxis how-to guides in `docs/howto/` — one action per file, numbered steps, last step Eat |
 | `b-recap` | Summarize the session plus branch delta (commits and staged/unstaged/untracked work) in one read-only page (<500 words); does not replace `/b-save` |
 | `b-save` | Session checkpoint to `.context/` (`save-preflight.ts` + `save-apply.ts`); optional OMP `retain`/`learn` mirror; optional non-OMP memory-skill re-index |
 | `b-memory-import` | Deterministic bulk import of `.context/memory/*.md` into OMP Hindsight — single-project (`import-context-memory.ts`) or multi-project workspace (`import-projects.ts` / `--root`) |
-| `b-present` | Generate async-readable presentation package from artifacts |
 | `b-blueprint` | Single-page HTML architecture blueprint from plans/phases/brainstorms (skill-only) |
 | `b-phase` | Analyze a plan and break it into sequential phases |
-| `b-loop` | Run `/b-loop <subject>` sequentially across discrete phases in OMP `eval` with private `(subject, branch, worktree)` checkpoints, native `judge()` acceptance, read-only fingerprinted `b-review`, receipt-bound `b-save`, tree-pinned commits, and final `close-verified` folding |
 | `b-full-orchestration` | Orchestrate subagents from the current Buck stage through `b-commit`; each phase is one run inside the subject |
-| `fix-pr` | Validate PR review comments against code; fix+push every valid finding on the head branch, then poll re-review until settled; `--issues-only` files issues (skill-only, no slash wrapper; OMP-first, agent-agnostic) |
+| `fix-pr` | Fix valid PR feedback on the head branch by default; `--issues-only` files issues, `--plan-only` classifies and groups comments into a plan without Git or GitHub mutation (skill-only) |
 | `b-pr` | Create a GitHub PR from the current feature branch — base resolution, auto-rebase, diff-generated description, `gh` create |
-| `b-pr-review-2-issues` | Ingest PR comments → classify → group by theme (user-approved) → plan artifact; never creates issues |
-| `code-review` | Release-candidate PR review — parallel agents over high-risk areas, per-PR handoff files |
-| `git-commit` | Create a Conventional Commits message and commit (`commit-preflight.ts` backs `/b-commit` and `/b-commit-improved`) |
-| `b-grill` | Stress-test a plan or design through structured interviewing (`/b-grill-me` and `/b-grill-with-docs` run user mode with `CONTEXT.md`/ADRs enabled by default; pass `--no-docs` to opt out, or `--mode auto` for RPC grilling via `grill.py`) |
-| `run-in-idle-pane` | Detect least-active tmux pane and run commands there |
-| `rails-app` | Rails project conventions and gotchas — subpath deployment, Tailwind build coupling, `assert_select` patterns, BEM theming |
-| `code-review-universal` | Universal language-agnostic PR review — severity-tagged feedback, 23 language/framework reference guides (React/Vue/Angular/Rust/TS/Python/Go/etc.), cross-cutting patterns (security, performance, N+1, async), `scripts/pr-analyzer.py` for triaging large diffs, and GitHub PR reviews posted as one atomic review with inline comments (reuses `code-review` plumbing). Writes durable review reports to `.context/` |
-| `adversarial-review` | Prove-it-fails review of one GitHub PR. Asks post vs local. Post mode leaves inline comments on exact diff lines and submits one atomic review. Reuses `code-review` plumbing. Not the constructive `code-review-universal` review |
+| `code-review` | `universal`: 23 stack guides, severity buckets, optional atomic inline review; `adversarial`: one PR, explicit local/post choice, exact changed-line anchors; `release`: attribution and per-PR reports; `simplicity`: read-only Challenger/Defender/Judge complexity court |
+| `review-simplicity` | Adversarial Challenger vs. Defender vs. Judge simplicity court (cuts mechanisms, never requirements; optional standalone `--apply`) |
+| `teach-me` | Five-step plain-English walkthrough (ground truth, 1000ft view, zoom in, how it fits, optional deeper/quiz loop); also drives `/b-pr` human descriptions |
+| `plain-english` | Pure zero-jargon, zero-dropped-facts tone filter; also drives stakeholder RCA summaries in `/b-diagnose` |
+| `git-commit` | Create a Conventional Commit from staged changes (the `/b-commit` skill fallback) |
+| `b-grill` | Stress-test a plan or design through structured interviewing (`/b-grill-me` runs user mode with `CONTEXT.md`/ADRs enabled by default; pass `--no-docs` to opt out, or `--mode auto` for RPC grilling via `grill.py`) |
 | `b-design-palette` | Deterministic OKLCH UI palette → consumer `design-brief.jsonc` from one brand hex (script-backed) |
 | `b-create-styleguide` | Guided UX styleguide creation + idempotent maintenance (with managed `AGENTS.md`/`CLAUDE.md` block), plus `--inventory-only` component inventory + HTML research guide (`docs/ux-research.html`) + `design-brief.json` |
 | `code-smells` | Reference catalog of the 23 code smells + parallel-subagent audit producing a remediation report |
-| `git-cleanup` | Delete proven-landed clean local branches and worktrees (containment-proven, including after squash, rebase, or rewritten history) through the bundled classify/apply script; everything else is asked (`/git-clean-orphans` prompt alias) |
-| `llm-wiki-vault` | Vault-native LLM Wiki for Obsidian PARA vaults — ingest, interlinked notes, knowledge-base maintenance |
-| `manage-herdr-panes` | Split, start, prompt, and read Herdr panes (requires `HERDR_ENV=1`) |
-| `pi-rpc` | Drive a `pi --mode rpc` subprocess via JSON RPC over stdio |
-| `product-tour` | First-run guided product tours over real UI, stack-agnostic |
+| `git-cleanup` | Delete proven-landed clean local branches and worktrees (containment-proven, including after squash, rebase, or rewritten history) through the bundled classify/apply script; everything else is asked |
 | `skill-explainer` | Explain a skill/command and produce a visual HTML walkthrough report |
 
 ### Extension (Runtime Hooks)
@@ -349,13 +350,15 @@ When the package extension is loaded (Pi/OMP), five commands use wired runtime i
 One manifest entry (`extensions/index.ts`) composes the wired surface:
 - **Model auto-switch** for phased plans on `/b-build`, `/b-build-hard`, `/b-iterate`, and `/b-review`
 - **Token-per-second tracking** during model generation
-- **Runtime commands**: local `/code-review`, `/b-pr-improved`, `/b-commit-improved`, `/b-save`, `/b-kamal-release` (see [Extension-Backed Commands](#extension-backed-commands); `extensions/buck-loop/` is unwired in favor of `/b-loop <subject>`)
+- **Runtime commands**: local `/code-review`, `/b-pr`, `/b-commit`, `/b-save` (see [Extension-Backed Commands](#extension-backed-commands))
 - **Plan-artifact bridge**: opt-in `turn_end` hook that persists an exited OMP plan-mode plan into the `.context/` subject-folder convention
 
 Removed: `/b-mode`, plan-mode write guards, `b-flow`, the `b-grill-auto` extension command and skill, tmux status, and session-state injection. `/b-save` is the wired checkpoint command. Auto grilling is `/skill:b-grill --mode auto`. See [`docs/extension-loading.md`](docs/extension-loading.md) for the package loading truth table.
 
 ## Workflow Overview
 
+
+Buck has two general orchestrators: `/b-full-orchestration` drives one subject through stages in order; `/b-graph` runs dependency-ordered work in parallel where the evidence permits. `/skill:b-auto-fix` is a wrapper for one `ready-for-agent` issue.
 Buck workflow is not a rigid pipeline. You choose which stages to run based on the task at hand:
 
 ### Full Workflow — New Feature
@@ -436,7 +439,7 @@ Artifacts link to each other via frontmatter fields:
 - **Spec** → `plans: [plan-file.md]`, `memory: []`
 - **Memory** → `subject: YYYY-MM-DD.name`, `artifacts: [files...]`
 
-`/b-save` stitches cross-references by executing the prompt/skill instructions directly.
+`/b-save` stitches cross-references through the configured workflow adapter.
 
 ## Requirements
 - An AI coding agent — any supported harness (see [Compatibility](#compatibility))

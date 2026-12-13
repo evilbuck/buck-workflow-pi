@@ -52,7 +52,7 @@ function makeRepo(): string {
   return dir;
 }
 
-describe("b-pr-improved activity lifecycle", () => {
+describe("b-pr activity lifecycle", () => {
   beforeEach(() => {
     capturedActivity.calls = [];
     capturedActivity.handle = null;
@@ -70,16 +70,16 @@ describe("b-pr-improved activity lifecycle", () => {
         registerTool: vi.fn(),
       };
       wire(api);
-      const handler = commands.get("b-pr-improved")?.handler;
+      const handler = commands.get("b-pr")?.handler;
       if (!handler) throw new Error("not registered");
-      await handler("", {
+      await handler("--dry-run", {
         cwd: dir,
         ui: { notify: () => {}, setStatus: () => {}, setWidget: () => {} },
       });
       const creates = capturedActivity.calls.filter((c) => c[0] === "create");
       expect(creates).toHaveLength(1);
       const opts = creates[0]?.[1] as { command?: string };
-      expect(opts?.command).toBe("b-pr-improved");
+      expect(opts?.command).toBe("b-pr");
       const phases = capturedActivity.calls.filter((c) => c[0] === "phase").map((c) => c[1]);
       expect(phases.some((p) => typeof p === "string" && /preflight/i.test(p))).toBe(true);
       expect(capturedActivity.calls.filter((c) => c[0] === "dispose")).toHaveLength(1);

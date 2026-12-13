@@ -609,6 +609,7 @@ describe("parseArgs", () => {
     expect(args).toEqual({
       dryRun: false,
       force: false,
+      extras: false,
       source: null,
       harnessIds: null,
       list: false,
@@ -1104,6 +1105,19 @@ describe("CLI entry point", () => {
   afterEach(() => rmSync(TEST_ROOT, { recursive: true, force: true }));
 
   const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "install.ts");
+  const runAt = (source: string, home: string) => (...flags: string[]) => {
+    const proc = spawnSync("bun", [SCRIPT, "--source", source, ...flags], {
+      cwd: home, env: { PATH: process.env.PATH, HOME: home }, encoding: "utf8",
+    });
+    return { status: proc.status, text: proc.stdout + proc.stderr };
+  };
+
+  function writeExtrasFixture(source: string, skills: string[], prompts: string[]): void {
+    writeFileSync(join(source, "skills/manifest.json"), JSON.stringify({
+      extras: skills.map((id) => ({ id })),
+      extra_prompts: Object.fromEntries(prompts.map((id) => [id, { skill: id }])),
+    }));
+  }
 
   it("runs when invoked through a symlinked directory", () => {
     // Regression guard: comparing argv[1] to import.meta.url without
@@ -1119,6 +1133,147 @@ describe("CLI entry point", () => {
 
     expect(proc.status).toBe(0);
     expect(proc.stdout).toContain("Detected harnesses");
+  });
+
+  it("previews and installs extras only when opted in, without changing core links", () => {
+    const { home } = setupFixtures();
+    const source = dirname(dirname(SCRIPT));
+    const run = runAt(source, home);
+    const extras = {
+      ".claude/skills/manage-herdr-panes": "extras/skills/manage-herdr-panes",
+      ".claude/skills/product-tour": "extras/skills/product-tour",
+      ".claude/commands/product-tour.md": "extras/prompts/product-tour.md",
+      ".config/opencode/skills/product-tour": "extras/skills/product-tour",
+      ".config/opencode/commands/product-tour.md": "extras/prompts/product-tour.md",
+      ".grok/skills/product-tour": "extras/skills/product-tour",
+      ".grok/commands/product-tour.md": "extras/prompts/product-tour.md",
+      ".gemini/config/skills/product-tour": "extras/skills/product-tour",
+    };
+    const bootstrap = ".claude/CLAUDE.md";
+    const core = [
+      bootstrap, ".claude/commands/b-build.md", ".claude/skills/b-build",
+      ".gemini/config/skills/b-build-hard", ".gemini/config/skills/b-commit",
+    ];
+    const dryRun = run("--dry-run");
+    expect(dryRun.status, dryRun.text).toBe(0);
+    expect(dryRun.text).toContain(join(home, bootstrap));
+    expect(dryRun.text).not.toContain("product-tour");
+    expect(dryRun.text).not.toContain("manage-herdr-panes");
+    const preview = run("--dry-run", "--extras");
+    expect(preview.status, preview.text).toBe(0);
+    for (const [dest, src] of Object.entries(extras)) {
+      expect(preview.text).toContain(`${join(home, dest)} → ${join(source, src)}`);
+      expect(existsSync(join(home, dest))).toBe(false);
+    }
+    expect(existsSync(join(home, bootstrap))).toBe(false);
+
+    const installed = run();
+    expect(installed.status, installed.text).toBe(0);
+    for (const dest of Object.keys(extras)) expect(existsSync(join(home, dest)), dest).toBe(false);
+    const coreTargets = core.map((dest) => readlinkSync(join(home, dest)));
+    const defaultVerify = run("--verify");
+    expect(defaultVerify.status, defaultVerify.text).toBe(0);
+    const missingVerify = run("--verify", "--extras");
+    expect(missingVerify.status, missingVerify.text).toBe(1);
+    expect(missingVerify.text).toContain(`${join(home, ".claude/commands/product-tour.md")} (not installed)`);
+    expect(missingVerify.text).toContain("Re-run the installer with --extras");
+    expect(existsSync(join(home, ".claude/commands/product-tour.md"))).toBe(false);
+
+    const optedIn = run("--extras");
+    expect(optedIn.status, optedIn.text).toBe(0);
+    expect(optedIn.text).toContain("0 relinked");
+    for (const [dest, src] of Object.entries(extras)) expect(readlinkSync(join(home, dest))).toBe(join(source, src));
+    expect(existsSync(join(home, ".gemini/config/commands"))).toBe(false);
+    expect(readdirSync(join(home, ".omp/agent"))).toEqual(["AGENTS.md"]);
+    expect(readdirSync(join(home, ".pi/agent"))).toEqual(["AGENTS.md"]);
+    expect(readdirSync(join(home, ".codex"))).toEqual(["AGENTS.md"]);
+
+    const rerun = run("--extras");
+    expect(rerun.status, rerun.text).toBe(0);
+    expect(rerun.text).toContain("0 linked, 0 relinked");
+    expect(core.map((dest) => readlinkSync(join(home, dest)))).toEqual(coreTargets);
+    const verified = run("--verify", "--extras");
+    expect(verified.status, verified.text).toBe(0);
+    expect(verified.text).toContain("OK — every managed surface resolves to this checkout.");
+
+    const command = join(home, ".claude/commands/product-tour.md");
+    unlinkSync(command);
+    symlinkSync(join(source, "prompts/b-build.md"), command);
+    expect(run("--verify").status).toBe(0);
+    const wrongTarget = run("--verify", "--extras");
+    expect(wrongTarget.status, wrongTarget.text).toBe(1);
+    expect(wrongTarget.text).toContain(`${command} (wrong-target`);
+    expect(readlinkSync(command)).toBe(join(source, "prompts/b-build.md"));
+    expect(wrongTarget.text).toContain("Re-run the installer with --extras");
+    expect(run("--extras").status).toBe(0);
+    expect(run("--verify", "--extras").status).toBe(0);
+  });
+
+  it.each([
+    { path: "extras/prompts/product-tour.md", asDirectory: false },
+    { path: "extras/skills/product-tour/SKILL.md", asDirectory: false },
+    { path: "extras/prompts/product-tour.md", asDirectory: true },
+    { path: "skills/manifest.json", asDirectory: false },
+  ])("refuses a broken opted-in source: $path (directory: $asDirectory)", ({ path, asDirectory }) => {
+    const { repo, home } = setupFixtures();
+    writeExtrasFixture(repo, ["product-tour"], ["product-tour"]);
+    const command = "extras/prompts/product-tour.md";
+    const skill = "extras/skills/product-tour/SKILL.md";
+    for (const asset of [command, skill]) {
+      mkdirSync(dirname(join(repo, asset)), { recursive: true });
+      writeFileSync(join(repo, asset), "# Fixture\n");
+    }
+    const run = runAt(repo, home);
+    const installed = run("--extras", "--harness", "claude");
+    expect(installed.status, installed.text).toBe(0);
+    expect(readlinkSync(join(home, ".claude/commands/product-tour.md"))).toBe(join(repo, command));
+
+    unlinkSync(join(repo, path));
+    if (asDirectory) mkdirSync(join(repo, path));
+    const verification = run("--extras", "--harness", "claude", "--verify");
+    expect(verification.status, verification.text).toBe(1);
+    expect(verification.text).toContain(join(repo, path));
+    expect(verification.text).toContain("Restore the files in the selected source");
+    expect(verification.text).toContain("re-run the installer with --extras");
+    expect(run("--verify", "--harness", "claude").status).toBe(0);
+    const bootstrap = join(home, ".claude/CLAUDE.md");
+    unlinkSync(bootstrap);
+    writeFileSync(bootstrap, "keep this local copy");
+    const absent = join(home, ".claude/commands/b-build.md");
+    unlinkSync(absent);
+    for (const flags of [["--dry-run"], ["--force"]]) {
+      const failed = run("--extras", "--harness", "claude", ...flags);
+      expect(failed.status, failed.text).toBe(1);
+      expect(failed.text).toContain(join(repo, path));
+      expect(failed.text).toContain("Restore the files in the selected source");
+      expect(failed.text).toContain("re-run the installer with --extras");
+    }
+    expect(readFileSync(bootstrap, "utf8")).toBe("keep this local copy");
+    expect(existsSync(absent)).toBe(false);
+    expect(readlinkSync(join(home, ".claude/commands/product-tour.md"))).toBe(join(repo, command));
+  });
+
+  it("limits opted-in preflight to supported surfaces and keeps core and aliases ahead of extras", () => {
+    const { repo, home } = setupFixtures();
+    const run = runAt(repo, home);
+    expect(run("--extras", "--harness", "pi,omp,codex").status).toBe(0);
+    expect(run("--verify", "--extras", "--harness", "pi,omp,codex").status).toBe(0);
+
+    writeExtrasFixture(repo, ["b-build", "b-commit"], ["b-build", "no-command"]);
+    const alias = join(repo, "plugins/buck-workflow/skills/b-commit");
+    mkdirSync(alias, { recursive: true });
+    writeFileSync(join(alias, "SKILL.md"), "# Alias\n");
+    const installed = run("--extras", "--harness", "agy");
+    expect(installed.status, installed.text).toBe(0);
+    expect(readlinkSync(join(home, ".gemini/config/skills/b-build"))).toBe(join(repo, "skills/b-build"));
+    expect(readlinkSync(join(home, ".gemini/config/skills/b-commit"))).toBe(alias);
+    expect(run("--verify", "--extras", "--harness", "agy").status).toBe(0);
+
+    writeExtrasFixture(repo, ["b-build"], ["b-build"]);
+    const claude = run("--extras", "--harness", "claude");
+    expect(claude.status, claude.text).toBe(0);
+    expect(readlinkSync(join(home, ".claude/commands/b-build.md"))).toBe(join(repo, "prompts/b-build.md"));
+    expect(run("--verify", "--extras", "--harness", "claude").status).toBe(0);
   });
 });
 
@@ -1146,6 +1301,9 @@ describe("packed package discovery", () => {
     { timeout: 180_000 },
     () => {
       const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+      const isoHome = join(PACK_ROOT, "home");
+      mkdirSync(join(isoHome, ".claude"), { recursive: true });
+      const env = { ...process.env, HOME: isoHome, BUN_INSTALL: bunHome };
 
       // 1. Pack into the scratch root without running lifecycle scripts.
       const pack = spawnSync(
@@ -1154,32 +1312,38 @@ describe("packed package discovery", () => {
         {
           cwd: repoRoot,
           encoding: "utf8",
-          env: { ...process.env, BUN_INSTALL: bunHome },
+          env,
         },
       );
       expect(pack.status).toBe(0);
       // `--quiet` prints one line: the tarball's path under --destination.
       const tgz = basename(pack.stdout.trim().split("\n").pop() ?? "");
       expect(tgz).toMatch(/^buck-workflow-.*\.tgz$/);
+      const contents = spawnSync("tar", ["-tzf", join(PACK_ROOT, tgz)], { encoding: "utf8" });
+      expect(contents.status, contents.stderr).toBe(0);
+      expect(contents.stdout.split("\n")).toEqual(expect.arrayContaining([
+        "package/skills/manifest.json",
+        "package/extras/skills/manage-herdr-panes/SKILL.md",
+        "package/extras/skills/product-tour/SKILL.md",
+        "package/extras/prompts/product-tour.md",
+      ]));
 
       // 2. Install into an isolated BUN_INSTALL prefix.
       const install = spawnSync(
         "bun",
-        ["add", "--global", join(PACK_ROOT, tgz)],
+        ["add", "--global", "--ignore-scripts", join(PACK_ROOT, tgz)],
         {
           cwd: PACK_ROOT,
           encoding: "utf8",
-          env: { ...process.env, BUN_INSTALL: bunHome },
+          env,
         },
       );
-      expect(install.status).toBe(0);
+      expect(install.status, install.stderr).toBe(0);
       expect(existsSync(join(bunGlobalBin, "buck-workflow"))).toBe(true);
 
       // 3. Isolated HOME: one detectable harness + a login profile that
       //    deliberately puts the prefix's bin directory on PATH. No user
       //    dotfiles are touched; the workstation's permanent PATH is not used.
-      const isoHome = join(PACK_ROOT, "home");
-      mkdirSync(join(isoHome, ".claude"), { recursive: true });
       writeFileSync(
         join(isoHome, ".bash_profile"),
         `export PATH="${bunGlobalBin}:$PATH"\n`,
@@ -1188,7 +1352,7 @@ describe("packed package discovery", () => {
       // 4. Login shell must find the command by bare name and run it.
       const shell = spawnSync(
         "bash",
-        ["-lc", "command -v buck-workflow && buck-workflow --list"],
+        ["-lc", "command -v buck-workflow && buck-workflow --list && buck-workflow --extras && buck-workflow --verify --extras"],
         {
           cwd: PACK_ROOT,
           encoding: "utf8",
@@ -1203,6 +1367,10 @@ describe("packed package discovery", () => {
       expect(shell.stdout).toContain("Detected harnesses");
       expect(shell.stdout).toContain(
         join(bunHome, "install", "global", "node_modules", "buck-workflow"),
+      );
+      expect(shell.stdout).toContain("OK — every managed surface resolves to this checkout.");
+      expect(readlinkSync(join(isoHome, ".claude/commands/product-tour.md"))).toBe(
+        join(bunHome, "install/global/node_modules/buck-workflow/extras/prompts/product-tour.md"),
       );
     },
   );

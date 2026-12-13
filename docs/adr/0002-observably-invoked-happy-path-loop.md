@@ -1,5 +1,9 @@
 # Observably invoked happy-path loop runner
 
+## Status: Superseded (2026-12-11)
+
+`extensions/buck-loop/` and the `/buck-loop` command were retired in the workflow reorg (`2026-12-11.workflow-reorg-and-tommy-adoptions`, Phase 1). No live command currently wires the unattended mini-cycle this ADR describes; unattended execution is handled by harness-level orchestration (`b-full-orchestration` runs, OMP `orchestrate`). The `extensions/state_machine/` module seam this ADR introduced survives in `extensions/code-review-iteration/`, its remaining production consumer. The decision history below is retained as-is.
+
 Deprecated XState `b-flow` is unwired because hidden orchestration is dead weight. We still need an unattended mini-cycle for an existing Buck plan. `/buck-loop` is that runner: a Buck-specific workflow definition over an internal pure evaluator, nested isolated sessions, artifact truth, and closed-set model choices. `b-plan` recommends `omp_execution`; `b-phase` writes it on new phases. The advisory stamper skill (`/skill:b-loop`) was removed 2026-09-20.
 
 ## Decision

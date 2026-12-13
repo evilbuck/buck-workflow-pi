@@ -1,0 +1,49 @@
+{
+  "slice": "phase-3-consolidate-skill-clusters.md",
+  "parent": "ebd946921636ff4c0c7f0c8362501fb7551f0e9b",
+  "cycle": 1,
+  "implementationFingerprint": "11f6e4eb0e8dca1f5e84d70e10b0674d843d682481ab332745ac84aed886ce3f",
+  "checks": {
+    "bunVersion": "1.4.5",
+    "fullSuite": [
+      "Test Files  115 passed | 1 skipped (116)",
+      "Tests  1661 passed | 48 skipped (1709)",
+      "Test Files  1 passed (1)",
+      "Tests  62 passed (62)",
+      "102 pass",
+      "0 fail",
+      "SQLite transaction smoke passed (v26.3.0)"
+    ],
+    "codexPlugin": "8/8, including pinned one-review dry-run and bundled exact-CAS workflow state",
+    "pythonAnalyzer": "52/52 canonical and 52/52 bundled",
+    "retiredReferences": "zero active hits; historical snapshots excluded",
+    "guideHashes": "34 of 34 unchanged",
+    "mirrorProblems": [],
+    "untouchedProtectedPaths": 6,
+    "guardrails": {
+      "status": "pass",
+      "gates": {
+        "global_ratchet": "pass",
+        "unit_test_gate": "pass",
+        "functional_test_gate": "skipped",
+        "lint_gate": "skipped",
+        "patch_gate": "advisory",
+        "complexity_gate": "pass"
+      },
+      "coverage": {
+        "current": 85.2,
+        "baseline": 84,
+        "target": 90,
+        "patch": null,
+        "patch_threshold": 90,
+        "patch_gate": "advisory"
+      }
+    },
+    "installer": {
+      "result": "OK — every managed surface resolves to this checkout.",
+      "links": "Done. 309 linked, 0 relinked, 1 unchanged.",
+      "storageFiles": "OK — 22 storage files are in this checkout.",
+      "sandbox": "read-only host, network unshared, only temporary HOME writable"
+    }
+  }
+}

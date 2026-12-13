@@ -10,6 +10,6 @@ Label vocabulary for `evilbuck/buck-workflow-pi` issues: what each label means a
 
 ## Rules
 
-- **Inspect before applying.** Neither `ready-for-agent` nor `needs-triage` is guaranteed to exist — as of 2026-09-10 this repo carries only the GitHub default label set. Run `gh label list` first; `b-issue-create` and `fix-pr` both prefer `ready-for-agent` only *if it exists and the issue is fully specified*, else `needs-triage`.
+- **Inspect before applying.** Neither `ready-for-agent` nor `needs-triage` is guaranteed to exist. Run `gh label list` first. `b-backlog --issue` and `fix-pr --issues-only` prefer `ready-for-agent` only if it exists and the issue is fully specified; otherwise use `needs-triage` when available.
 - Triage state and category are independent axes: every issue should carry one of each when the labels exist.
 - `b-auto-fix` additionally skips `in-progress`, `do-not-auto-fix`, `human-only` (see its `labels_skip` config in `skills/b-auto-fix/SKILL.md`); do not route issues carrying those to automated pipelines.

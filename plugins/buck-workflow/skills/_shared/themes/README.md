@@ -2,8 +2,7 @@
 
 `skills/_shared/design-brief.jsonc` is the **default** design language: warm-paper,
 light-only, wired into `scripts/render-design-tokens.ts` and spliced byte-for-byte
-into `skills/b-blueprint/references/blueprint-template.html` and
-`skills/b-present/references/briefing-package-patterns.md`. It stays exactly as-is —
+into `skills/b-blueprint/references/blueprint-template.html`. It stays exactly as-is —
 nothing in this directory edits it, moves it, or changes its consumers.
 
 This directory holds **additional, named design languages**, one per subdirectory

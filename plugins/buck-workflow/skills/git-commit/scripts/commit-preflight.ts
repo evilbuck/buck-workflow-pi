@@ -3,7 +3,7 @@
 //
 // Commit preflight: detect active subject folder, read draft-commit.md if present,
 // run the protected-branch guard, and gather the staged diff. Deterministic plumbing
-// for b-commit-improved and git-commit — no model calls, no LLM step.
+// for /b-commit and the portable git-commit skill — no model calls.
 //
 // Usage (run from the repo root):
 //   bun skills/git-commit/scripts/commit-preflight.ts            # default

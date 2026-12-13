@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -41,9 +41,9 @@ describe("artifactType", () => {
 
 // ---------- end-to-end characterization over the real script ----------
 //
-// These pin the contract b-pr-improved's extension and the skill prose both
-// depend on: exit codes (0 candidates/success, 1 die, 2 dry-run rebase
-// required, 3 rebase conflict) and the JSON each path prints on stdout.
+// Exercise the preflight contract shared by the /b-pr extension and portable
+// skill: exit codes (0 candidates/success, 1 error, 2 dry-run rebase required,
+// 3 rebase conflict) and the JSON each path prints on stdout.
 
 const REPO_DIRS: string[] = [];
 afterAll(() => {
@@ -72,6 +72,7 @@ function gitCommandEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv
 }
 
 const GIT_ENV = gitCommandEnv();
+const REAL_GIT = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
 
 it("drops repository-local Git variables before the test identity is added", () => {
   const env = gitCommandEnv({ ...process.env, GIT_DIR: "/developer/repo/.git", GIT_WORK_TREE: "/developer/repo", PATH: "/usr/bin" });
@@ -91,6 +92,19 @@ function makeRepo(): string {
   g(["add", "-A"]);
   g(["commit", "-qm", "init"]);
   g(["checkout", "-q", "-b", "feature/x"]);
+  g(["init", "-q", "--bare", ".git/fixture-origin"]);
+  g(["remote", "add", "origin", join(dir, ".git", "fixture-origin")]);
+  g(["push", "-q", "origin", "main"]);
+  const bin = join(dir, ".git", "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "git"), `#!/bin/sh
+if [ "$1 $2" = "remote get-url" ]; then echo https://github.com/fixture/repo.git; exit; fi
+exec "$BPR_REAL_GIT" "$@"
+`, { mode: 0o755 });
+  writeFileSync(join(bin, "gh"), `#!/bin/sh
+[ "$*" = "api --hostname github.com repos/fixture/repo" ] || exit 1
+echo '{"full_name":"fixture/repo","fork":false}'
+`, { mode: 0o755 });
   return dir;
 }
 
@@ -104,13 +118,18 @@ function advanceBase(dir: string, file: string, content: string): void {
   writeFileSync(join(dir, file), content);
   g(dir, ["add", "-A"]);
   g(dir, ["commit", "-qm", "base advance"]);
+  g(dir, ["push", "-q", "origin", "main"]);
   g(dir, ["checkout", "-q", "feature/x"]);
 }
 
 type Run = { code: number; json: Record<string, unknown> | null; stderr: string };
 
 function runPreflight(dir: string, args: string[]): Run {
-  const r = spawnSync("bun", [SCRIPT, ...args], { cwd: dir, encoding: "utf-8", env: GIT_ENV });
+  const r = spawnSync("bun", [SCRIPT, ...args], {
+    cwd: dir, encoding: "utf-8", env: {
+      ...GIT_ENV, PATH: `${join(dir, ".git", "bin")}:${GIT_ENV.PATH}`, GH_REPO: "", BPR_REAL_GIT: REAL_GIT,
+    },
+  });
   let json: Record<string, unknown> | null = null;
   try {
     json = r.stdout.trim() ? (JSON.parse(r.stdout) as Record<string, unknown>) : null;
@@ -172,12 +191,22 @@ describe("pr-preflight exit paths", () => {
     expect(String(r.json!.error)).toContain("not found among candidates");
   });
 
-  it("a non-candidate branch that exists is accepted as the base", () => {
+  it("a non-candidate branch published on the base remote is accepted", () => {
     const dir = makeRepo();
     g(dir, ["branch", "scratch"]);
+    g(dir, ["push", "-q", "origin", "scratch"]);
     const r = runPreflight(dir, ["--base", "scratch"]);
     expect(r.code).toBe(0);
     expect(r.json!.chosen_base).toBe("scratch");
+  });
+
+  it("does not use a local branch as a live PR base", () => {
+    const dir = makeRepo();
+    g(dir, ["branch", "scratch"]);
+    const r = runPreflight(dir, ["--base", "scratch"]);
+    expect(r.code).toBe(1);
+    expect(r.json!.error).toContain("not found among candidates");
+    expect(existsSync(join(dir, ".git", "b-pr-base"))).toBe(false);
   });
 
   it("dry-run reports the rebase requirement without mutating", () => {
@@ -188,7 +217,7 @@ describe("pr-preflight exit paths", () => {
     expect(r.json!.needs_rebase).toBe(true);
     expect(String(r.json!.error)).toContain("Rebase required");
     // No mutation: the feature tip must not have moved onto advanced main.
-    expect(() => g(dir, ["merge-base", "--is-ancestor", "main", "HEAD"])).toThrow();
+    expect(() => g(dir, ["merge-base", "--is-ancestor", "origin/main", "HEAD"])).toThrow();
   });
 
   it("a rebase conflict exits 3 naming the conflicted files", () => {

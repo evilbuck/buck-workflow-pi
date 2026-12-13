@@ -12,6 +12,8 @@ Every dispatch target names a command, not a skill directory. Resolve before dis
 |---|---|---|
 | `b-build-hard` | `skills/b-build/SKILL.md` | difficulty **hard** |
 | `b-commit` | `skills/git-commit/SKILL.md` | the verified slice checkpoint and its disposable scratch checkout |
+| `b-plan` | `skills/b-plan/SKILL.md` | exact existing plan and covering input on revision; task and inputs on creation |
+| `b-backlog --local` | `skills/b-backlog/SKILL.md` | the `--local` argument and out-of-plan findings |
 | any other `b-<stage>` | `skills/b-<stage>/SKILL.md` | stage arguments |
 
 ### Stage brief
@@ -45,16 +47,16 @@ Do only this stage. Stop when its artifact exists. Return artifact paths, verdic
 | detect | explore | formed non-fix task, a named codebase fact is missing, no covering explore or research artifact | dispatch `b-explore` |
 | detect | research | formed non-fix task, a named external fact is missing, no covering artifact | dispatch `b-research` |
 | detect | plan | formed non-fix task, no named missing fact, no `plan-*.md` | dispatch `b-plan` |
-| detect | plan-update | a plan has open questions and a covering artifact now answers them | dispatch `b-plan-update` |
+| detect | plan | a plan has open questions and a covering artifact now answers them | dispatch `b-plan` with the exact existing plan as the slice and the covering artifact as input; revise, do not create a new plan |
 | detect | explore | plan open questions need the codebase, ideation returns under 2 | dispatch `b-explore` |
 | detect | research | plan open questions need external facts, ideation returns under 2 | dispatch `b-research` |
 | detect | blocked | plan open questions remain and ideation returns is 2 or more | stop, name the questions |
 | detect | blocked | the current plan has a material open question and no earlier question-handling guard matches | stop and name the missing evidence |
 | detect | phase | the plan has no material open questions, recommends phasing, and no `phase-N-*.md` exists | dispatch `b-phase` |
 | detect | grill | the user asked to stress-test, no grill record | dispatch `b-grill --mode auto` |
-| detect | present | the user asked to share, no presentation | dispatch `b-present` |
+| detect | present | the user asked to share, no presentation | dispatch `b-blueprint` |
 | detect | run | no material plan question remains, and an incomplete run remains: a quick fix, an unfinished unphased plan, or a ready phased plan with unfinished phases | dispatch one run worker |
-| detect | backlog | every run committed, out-of-plan findings remain | dispatch `b-backlog` |
+| detect | backlog | every run committed, out-of-plan findings remain | dispatch `b-backlog --local` |
 | detect | done | every run committed, no out-of-plan findings | stop |
 | any stage | detect | stage artifact verified | re-detect |
 | run | detect | run returned a commit that is the current tip | re-detect |
@@ -134,7 +136,7 @@ On a pass edge, record out-of-plan findings. They are not a backward edge and do
 - **Phase required.** The plan recommends phasing, or `skills/b-phase/SKILL.md` would phase it. That skill owns the split.
 - **Docs-only.** Use the project's docs-only predicate. Do not invent one. Docs-only skips the guardrails gate.
 - **Off this path unless the user asked.** `b-blueprint`, user-mode grill, `b-capture`. Grill on this path is `--mode auto`. Do not interview.
-- **Ideation returns.** The cap is 2. Reconstruct it from verified plan → explore/research → plan(-update) returns for this subject. For each return, retain the source plan revision, covering explore/research revision, and resulting plan revision when verifying the plan update, before re-detecting. Count each resulting plan revision once. An unfinished return does not count; finish recording a verified return before using the cap guards on restart. Initial research without a source plan does not count.
+- **Ideation returns.** The cap is 2. Reconstruct it from verified plan → explore/research → `b-plan` revision returns for this subject. For each return, retain the source plan revision, covering explore/research revision, and resulting plan revision when verifying the plan update, before re-detecting. Count each resulting plan revision once. An unfinished return does not count; finish recording a verified return before using the cap guards on restart. Initial research without a source plan does not count.
 - **Repair route.** Read `recommended_workflow` from the exact iterate revision produced for this review and retained in the review record. The only accepted values are `b-iterate`, `b-build`, and `b-build-hard`. Standalone quick-fix intake and initial build difficulty are separate decisions. Review prose and legacy recommendations do not select repair routes.
 
 ## Worked examples

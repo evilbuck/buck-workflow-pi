@@ -242,24 +242,27 @@ export class FileStorageStore implements StorageStore {
     return this.#loadPage(selectPage(this.#pageItems(await this.#load(), query), query));
   }
 
-  async writeBatch(revisions: readonly ArtifactRevision[]): Promise<readonly ArtifactRevision[]> {
+  async writeBatch(revisions: readonly ArtifactRevision[], guardEditable = false): Promise<readonly ArtifactRevision[]> {
     return this.#mutate(async (manifest) => {
-      for (const item of revisions) await this.#stageRevision(manifest, item);
+      for (const item of revisions) await this.#stageRevision(manifest, item, guardEditable);
       return revisions.map(cloneRevision);
     });
   }
 
-  async correct(correction: ScopedCorrection): Promise<ArtifactRevision | null> {
-    return this.#mutate((manifest) => this.#applyCorrection(manifest, correction));
+  async correct(correction: ScopedCorrection, guardEditable = false): Promise<ArtifactRevision | null> {
+    return this.#mutate((manifest) => this.#applyCorrection(manifest, correction, guardEditable));
   }
 
-  async #applyCorrection(manifest: Manifest, correction: ScopedCorrection): Promise<ArtifactRevision | null> {
+  async #applyCorrection(manifest: Manifest, correction: ScopedCorrection, guardEditable: boolean): Promise<ArtifactRevision | null> {
     const storedKey = correctionStorageKey(correction);
     const existing = manifest.corrections[storedKey] ?? null;
     if (correctionDecision(existing, correction) === "replay") return this.#replayCorrection(manifest, correction, existing!);
-    const expected = assertCorrectionPredecessor(this.#pageItems(manifest, correctionQuery(correction)), correction);
+    const key = correction.key;
+    const visible = this.#pageItems(manifest, { ...correctionQuery(correction), subjectId: key.subjectId, kind: key.kind, logicalNamePrefix: key.logicalName })
+      .filter(({ key: candidate }) => candidate.logicalName === key.logicalName && candidate.worktreeId === key.worktreeId && candidate.runId === key.runId);
+    const expected = assertCorrectionPredecessor(visible, correction);
     const item = correction.replacement ?? tombstoneRevision(correction.key, correction.predecessorRevision);
-    await this.#stageRevision(manifest, { ...item, expectedRevision: expected });
+    await this.#stageRevision(manifest, { ...item, expectedRevision: expected }, guardEditable, correction.replacement !== null);
     manifest.corrections[storedKey] = { predecessorRevision: correction.predecessorRevision, resultRevision: item.revision, replacementSha256: correction.replacement?.sha256 ?? null };
     return correction.replacement ? cloneRevision(item) : null;
   }
@@ -507,14 +510,23 @@ export class FileStorageStore implements StorageStore {
     this.#editablePath(item.key.logicalName, item.key);
   }
 
-  async #stageRevision(manifest: Manifest, item: ArtifactRevision): Promise<void> {
+  async #stageRevision(manifest: Manifest, item: ArtifactRevision, guardEditable = false, correcting = false): Promise<void> {
     this.#validateProjectionRevision(item);
     const id = keyId(item.key);
     const current = manifest.current[id] ?? null;
     if (item.expectedRevision !== undefined && item.expectedRevision !== current) throw new Error(`stale revision rejected for ${item.key.logicalName}`);
+    if (guardEditable) await this.#protectEditableProjection(manifest, item, current, correcting);
     const recordId = this.#recordId(id, item.revision);
     if (manifest.revisions[recordId]) throw new Error(`immutable revision already exists: ${item.revision}`);
     const blob = `${item.sha256}.bin`;
+    await this.#writeRevisionBlob(blob, item);
+
+    if (!this.#touched.includes(id)) this.#touched.push(id);
+    manifest.revisions[recordId] = { key: { ...item.key }, revision: item.revision, sha256: item.sha256, author: item.author, source: item.source, createdAt: item.createdAt, links: item.links.map((link) => ({ ...link })), blob, searchText: searchableText(item.bytes) };
+    manifest.current[id] = item.revision;
+  }
+
+  async #writeRevisionBlob(blob: string, item: ArtifactRevision): Promise<void> {
     const blobPath = this.#blobPath(blob);
     await mkdir(dirname(blobPath), { recursive: true, mode: 0o700 });
     try { await writeFile(blobPath, item.bytes, { flag: "wx", mode: 0o600 }); }
@@ -523,10 +535,60 @@ export class FileStorageStore implements StorageStore {
       const existing = await readFile(blobPath);
       if (createHash("sha256").update(existing).digest("hex") !== item.sha256) throw new Error("content-addressed blob hash collision");
     }
+  }
 
-    if (!this.#touched.includes(id)) this.#touched.push(id);
-    manifest.revisions[recordId] = { key: { ...item.key }, revision: item.revision, sha256: item.sha256, author: item.author, source: item.source, createdAt: item.createdAt, links: item.links.map((link) => ({ ...link })), blob, searchText: searchableText(item.bytes) };
-    manifest.current[id] = item.revision;
+  #projectionGuard({ subjectId, kind, logicalName, runId }: ArtifactKey, correcting: boolean): "plan" | "backlog" | null {
+    if (!this.#subjectNamespace || this.#externalNamespace || runId !== undefined) return null;
+    if (kind === "plan" && correcting) return "plan";
+    if (subjectId === "backlog" && kind === "backlog" && (logicalName === "todo.md" || logicalName.startsWith("items/"))) return "backlog";
+    return null;
+  }
+
+  async #protectEditableProjection(manifest: Manifest, item: ArtifactRevision, current: string | null, correcting: boolean): Promise<void> {
+    const guard = this.#projectionGuard(item.key, correcting);
+    if (guard === null) return;
+    const editable = await this.#readEditable(item.key);
+    const firstBacklogWrite = guard === "backlog" && current === null && !correcting;
+    if (!editable) {
+      if (firstBacklogWrite && item.key.logicalName === "todo.md") await this.#guardLegacyQueue();
+      return;
+    }
+    await this.#assertExistingProjection(manifest, item, editable, firstBacklogWrite && item.expectedRevision === null);
+  }
+
+  async #assertExistingProjection(manifest: Manifest, item: ArtifactRevision, editable: Buffer, adopt: boolean): Promise<void> {
+    const stamp = await this.#loadStamp();
+    const owner = stamp.owners[this.#editableRelative(item.key)];
+    const hash = createHash("sha256").update(editable).digest("hex");
+    // Explicit first-write CAS may adopt an unowned backlog file, without changing its bytes.
+    if (owner === undefined && adopt && hash === item.sha256) return;
+    if (owner !== undefined && await this.#matchesStampedProjection(manifest, stamp, owner, item.key, hash, editable)) return;
+    throw new Error(`editable projection differs for ${item.key.logicalName}; retain the existing bytes or reconcile before retrying`);
+  }
+
+  async #matchesStampedProjection(manifest: Manifest, stamp: ProjectionStamp, owner: string, key: ArtifactKey, hash: string, editable: Buffer): Promise<boolean> {
+    const marked = stamp.projected[owner];
+    if (!marked || marked.revision !== manifest.current[owner] || marked.sha256 !== hash) return false;
+    const record = manifest.revisions[this.#recordId(owner, marked.revision)];
+    if (!record || record.revision !== marked.revision || record.sha256 !== hash) return false;
+    // A branch may have projected an independent candidate into the same checkout file.
+    // The artifact identity must match in every dimension except branch.
+    if (record.source === TOMBSTONE_SOURCE || !this.#matchesProjectionScope(record, key, owner)) return false;
+    return record.blob === `${hash}.bin` && editable.equals(await readFile(this.#blobPath(record.blob)));
+  }
+
+  #matchesProjectionScope(record: ManifestRecord, key: ArtifactKey, owner: string): boolean {
+    return keyId(record.key) === owner && keyId({ ...key, branchId: record.key.branchId }) === owner;
+  }
+
+  async #guardLegacyQueue(): Promise<void> {
+    try {
+      await stat(join(this.#editableRoot, "backlog.md"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    throw new Error("legacy .context/backlog.md exists; migrate the legacy queue before creating backlog/todo.md");
   }
 
   async #load(): Promise<Manifest> {

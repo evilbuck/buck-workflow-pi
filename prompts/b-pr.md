@@ -6,8 +6,6 @@ description: Create a GitHub pull request from the current feature branch
 
 $ARGUMENTS
 
-Load and follow the `b-pr` skill (sibling skills tree — resolve relative to this command file's location, not the target repo):
-
-```
-../skills/b-pr/SKILL.md
-```
+Pi and OMP run the deterministic `/b-pr` extension when it is loaded.
+Otherwise, load the installed `b-pr` skill with the arguments above
+(`../skills/b-pr/SKILL.md` relative to this prompt's source, not the working directory).

@@ -72,24 +72,27 @@ export interface ParsedArgs {
   prune: boolean;
 }
 
-function argumentTokens(args: string): string[] {
-  return args
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .flatMap((token) => {
-      const eq = token.match(/^(--[a-z-]+)=(.*)$/);
-      return eq ? [eq[1], eq[2]] : [token];
-    });
+function argumentTokens(args: string): Map<string, string | undefined> {
+  const tokens = args.match(/--[a-z-]+=(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S*)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+/gs) ?? [];
+  const flags = new Map<string, string | undefined>();
+  for (let i = 0; i < tokens.length; i++) {
+    const match = /^(--[a-z-]+)(?:=([\s\S]*))?$/.exec(tokens[i]!);
+    if (!match) continue;
+    const name = match[1]!;
+    const attached = match[2];
+    const next = tokens[i + 1];
+    const value = attached ?? (next && !next.startsWith("--") ? tokens[++i] : undefined);
+    if (!flags.has(name)) flags.set(name, value?.replace(/^(["'])([\s\S]*)\1$/, (_, quote, text) =>
+      text.replace(quote === '"' ? /\\(["\\])/g : /\\(['\\])/g, "$1")));
+  }
+  return flags;
 }
 
-function argumentValue(tokens: string[], flag: string): string | undefined {
-  const index = tokens.indexOf(`--${flag}`);
-  const value = tokens[index + 1];
-  return index === -1 || !value || value.startsWith("--") ? undefined : value;
+function argumentValue(tokens: Map<string, string | undefined>, flag: string): string | undefined {
+  return tokens.get(`--${flag}`) || undefined;
 }
 
-function textArgument(tokens: string[], flag: string): string | undefined {
+function textArgument(tokens: Map<string, string | undefined>, flag: string): string | undefined {
   const value = argumentValue(tokens, flag);
   if (!value || !value.startsWith("@")) return value;
   try {
@@ -117,6 +120,7 @@ function blockingValue(value: string | undefined): ParsedArgs["minBlocking"] {
 /** `--flag value`, `--flag=value`, `--text`/`@file` for long strings. */
 export function parseArgs(args: string): ParsedArgs {
   const tokens = argumentTokens(args);
+  if (tokens.has("--mode")) throw new Error("--mode selects a portable PR review lens; use /skill:code-review --mode=<lens>.");
   return {
     base: argumentValue(tokens, "base"),
     persona: argumentValue(tokens, "persona"),
@@ -129,8 +133,8 @@ export function parseArgs(args: string): ParsedArgs {
     replaceReviewerPrompt: textArgument(tokens, "replace-reviewer-prompt"),
     minBlocking: blockingValue(argumentValue(tokens, "min-blocking")),
     maxPasses: boundedNumber(argumentValue(tokens, "max-passes"), "max-passes", 1, 10, true) ?? 3,
-    resume: !tokens.includes("--no-resume") && !tokens.includes("--fresh"),
-    prune: tokens.includes("--prune"),
+    resume: !tokens.has("--no-resume") && !tokens.has("--fresh"),
+    prune: tokens.has("--prune"),
   };
 }
 
@@ -407,15 +411,14 @@ function reportLoopResult(activity: Activity, result: LoopResult): void {
 }
 
 async function runCodeReview(args: string, ctx: { cwd: string; ui: CommandUI }): Promise<void> {
-  const activity = createActivity({ ui: ctx.ui, command: "code-review" });
   let parsed: ParsedArgs;
   try {
     parsed = parseArgs(args);
   } catch (e: unknown) {
     ctx.ui.notify(`Invalid arguments: ${(e as Error).message}`, "error");
-    activity.dispose();
     return;
   }
+  const activity = createActivity({ ui: ctx.ui, command: "code-review" });
   try {
     if (parsed.prune) {
       await pruneRuntime(ctx.cwd, ctx.ui.notify);

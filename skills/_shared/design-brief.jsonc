@@ -17,8 +17,7 @@
       "presentations/2026-09-11.buck-vs-docker-orchestration-overlap/adoption-plan.html"
     ],
     "consumers": [
-      "skills/b-blueprint/references/blueprint-template.html",
-      "skills/b-present/references/briefing-package-patterns.md"
+      "skills/b-blueprint/references/blueprint-template.html"
     ],
     "character": "Warm paper, not app chrome. Light-only. Ink-on-stock rather than dark-mode terminal: an off-white ground, white raised panels, hairline warm-grey rules, and a single deep-teal accent that carries every interactive and emphatic state. Density is high and decoration is near-zero — the page should read like a well-set report, and every colour beyond the greys must mean something."
   },

@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { ExtensionAPI, ToolDefinition } from "@mariozechner/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
+import { requireGitHubConnector } from "../../skills/_shared/connectors/github.js";
+import { ConnectorConfigError } from "../../skills/_shared/scripts/config.js";
 
 const STDOUT_CAP = 1024 * 1024;
 const METADATA_CAP = 1024;
@@ -43,7 +45,7 @@ type ChildLike = Pick<ChildProcess, "stdout" | "stderr" | "kill"> & {
   on(event: "error", listener: (error: Error) => void): unknown;
 };
 
-type Spawn = (bin: string, args: string[], options: { shell: false; stdio: ["ignore", "pipe", "pipe"] }) => ChildLike;
+type Spawn = (bin: string, args: string[], options: { cwd: string; shell: false; stdio: ["ignore", "pipe", "pipe"] }) => ChildLike;
 
 export interface FeedbackToolDeps {
   spawn?: Spawn;
@@ -230,10 +232,15 @@ function collectOutput(child: ChildLike, reportProgress: (chunk: Buffer | string
   return promise.finally(cleanupCancellation);
 }
 
-async function invokeFeedback(params: FeedbackParamsType, signal: AbortSignal | undefined, onUpdate: ((update: ProgressUpdate) => void) | undefined, deps: Required<FeedbackToolDeps>) {
+async function invokeFeedback(params: FeedbackParamsType, signal: AbortSignal | undefined, onUpdate: ((update: ProgressUpdate) => void) | undefined, deps: Required<FeedbackToolDeps>, cwd: string) {
   if (signal?.aborted) return errorResult("cancelled", "fix_pr_feedback cancelled before fetch started");
   if (params.seenIds?.some((id) => /[\r\n]/.test(id))) {
     return errorResult("invalid_input", "seenIds must not contain carriage returns or newlines");
+  }
+  try {
+    requireGitHubConnector(cwd, "code_host");
+  } catch (error) {
+    return errorResult("fetch_failed", error instanceof ConnectorConfigError ? error.message : "connector configuration unavailable");
   }
   let tempDirectory: string | undefined;
   if (params.seenIds?.length) {
@@ -252,7 +259,7 @@ async function invokeFeedback(params: FeedbackParamsType, signal: AbortSignal | 
       args.push("--seen-ids-file", seenPath);
     }
     const reportProgress = progressReporter(onUpdate);
-    const child = deps.spawn("bun", args, { shell: false, stdio: ["ignore", "pipe", "pipe"] });
+    const child = deps.spawn("bun", args, { cwd, shell: false, stdio: ["ignore", "pipe", "pipe"] });
     const execution = await collectOutput(child, reportProgress, signal);
     if (signal?.aborted) response = errorResult("cancelled", "fix_pr_feedback cancelled");
     else if (execution.oversized) response = errorResult("invalid_output", "fix_pr_feedback exceeded the stdout byte limit");
@@ -299,8 +306,8 @@ export function feedbackTool(deps: FeedbackToolDeps = {}): ToolDefinition<typeof
     promptGuidelines: ["Use fix_pr_feedback for exhaustive PR feedback ingestion; native PR views are orientation only."],
     executionMode: "parallel",
     parameters: FeedbackParams,
-    async execute(_id, params, signal, onUpdate) {
-      return invokeFeedback(params, signal, onUpdate as ((update: ProgressUpdate) => void) | undefined, resolved);
+    async execute(_id, params, signal, onUpdate, ctx) {
+      return invokeFeedback(params, signal, onUpdate as ((update: ProgressUpdate) => void) | undefined, resolved, ctx?.cwd ?? process.cwd());
     },
   };
 }

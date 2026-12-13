@@ -49,7 +49,7 @@ Why do we get progress that looks like
 ```
 ```
 
-**Answer:** The shared `createActivity()` surface renders tool targets (`▸ tool → target`), tool failures, retries and completion state. `/buck-loop` uses a stacked CURRENT card with compact, standard and verbose density, plus advisory native Jev rankings; see [the card contract](buck-loop.md). Consecutive identical operations remain separate events rather than a counted aggregate.
+**Answer:** The shared `createActivity()` surface renders tool targets (`▸ tool → target`), tool failures, retries and completion state. The retired loop supervisor's stacked card (with density profiles and advisory Jev rankings) was removed with that supervisor; long-running commands use the shared eight-row activity surface. Consecutive identical operations remain separate events rather than a counted aggregate.
 
 ## buck-loop is it idempotent?
 

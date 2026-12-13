@@ -1,0 +1,28 @@
+{
+  "status": "completed",
+  "model": "typesafe/jev-1.14.0",
+  "threshold": 0.7,
+  "criteria": [
+    "skills/code-review/ is a unified bucketed PR review composite supporting universal (23-stack), adversarial, and release lenses (plus a clean slot for simplicity in Phase 6); standalone code-review-universal and adversarial-review skills/prompts are removed.",
+    "skills/fix-pr/ supports --plan-only (absorbing b-pr-review-2-issues) alongside --issues-only; standalone b-pr-review-2-issues is removed.",
+    "skills/b-plan/ auto-detects and updates an existing plan in place (absorbing b-plan-update); shared boilerplate from b-plan and b-grill is extracted to skills/_shared/; standalone b-plan-update is removed.",
+    "b-backlog and b-issue-create are merged into one unified skill handling both local .context/backlog/ items and external tracker issues; b-brainstorm and b-arch-qa remain distinct and intact.",
+    "plugins/buck-workflow/ is synced, and bun run test + bun run guardrails:check + scripts/codex-plugin.test.ts pass."
+  ],
+  "evidence": [
+    "skills/code-review/SKILL.md:8-24 dispatches universal, adversarial and release, explicitly reserves simplicity, and gives a non-mutating portable entrypoint. The three referenced lens files exist; all 23 language links resolve in both canonical and Codex trees, all 34 original guide hashes unchanged. Offline pr-context and submit-review fixtures passed: exact target, merge-base left anchors, historical/current pin distinction, original-only live-post guard, and single-review dry-run. Wired loop flag refusal and bare compatibility passed. All retired skill directories, prompts, command links and mirrors absent; rg zero active matches.",
+    "skills/fix-pr/SKILL.md:23-25,124-140 routes --plan-only before checkout and rejects conflicting flags while preserving --issues-only. references/plan-from-feedback.md accounts for each pinned comment, groups actionable changes/questions, requires approval, writes only redacted planning artifacts to the adapter and explicitly forbids branch and tracker mutation. Offline walker produced a retained pinned plan with the two approved findings only; dedup fixture proved exact formatting stays private and absent from stdout/stderr. The old command and skill do not exist.",
+    "skills/b-plan/SKILL.md:55-62 selects the sole active parent plan and uses references/revise-plan.md against the same identity, excluding phase files and preserving implied removals until approved; revision log append is mandatory. Adapter walkthrough corrected the same retained logical plan, retained unresolved scope, appended both log entries and left the phase revision unchanged. Workflow-state tests proved stale CAS refusal and safe handling of dirty inherited projections. skills/_shared/planning-handoffs.md is consumed by both b-plan and b-grill. No standalone plan-update surfaces remain.",
+    "skills/b-backlog/SKILL.md:14-23 and references/tracker-handoff.md route --local (default) to local durable queue registration and --issue to an explicitly authorized external handoff. Repo-files adoption/CAS fixtures preserved existing entries and latest changes. Offline tracker-attempt CLI fixtures retained an exact private approval snapshot; resume recovered it after the editable draft changed, refused a second send, and retried acknowledgement and link-back safely using a local fixture only. Both b-brainstorm and b-arch-qa match their exact baseline bytes.",
+    "Compared 63 changed canonical/Codex pairs byte-for-byte with zero drift; Codex plugin inventory and offline review fixture checks pass 8/8. Bun 1.4.5 final bun run test exit 0: 1,704 Vitest, 62 bundled, 102 native, SQLite smoke. bun run guardrails:check exit 0: all required gates pass, coverage 85.3% >= 84%, no new complexity. Audited isolated installer verified 309 links and 22 files."
+  ],
+  "scores": {
+    "criterion_1": 0.97,
+    "criterion_2": 0.96,
+    "criterion_3": 0.97,
+    "criterion_4": 0.93,
+    "criterion_5": 0.73
+  },
+  "finalReview": "6cfe7e79-eb42-402d-836a-e2307f611abc",
+  "fingerprint": "869f9107a9668760ee95af419daba63944a59d8272de5c5792f24c3e43d1671c"
+}

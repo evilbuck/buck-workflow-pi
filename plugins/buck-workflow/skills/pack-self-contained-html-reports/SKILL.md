@@ -68,7 +68,7 @@ skills/pack-self-contained-html-reports/
 
 ## Slash wrappers
 
-Thin wrappers (same shape as `prompts/b-present.md` / `commands/b-present.md`) live at:
+Thin wrappers (prompt template + symlink command) live at:
 - `prompts/pack-html-reports.md`
 - `commands/pack-html-reports.md`
 

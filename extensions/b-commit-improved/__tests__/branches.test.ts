@@ -52,7 +52,7 @@ function makeRepo(): string {
   return dir;
 }
 
-describe("b-commit-improved preflight branches", () => {
+describe("b-commit preflight branches", () => {
   beforeEach(() => {
     captured.calls = [];
     captured.handle = null;
@@ -77,7 +77,7 @@ describe("b-commit-improved preflight branches", () => {
         registerTool: vi.fn(),
       } as unknown as Parameters<typeof wire>[0];
       wire(api);
-      const handler = commands.get("b-commit-improved")?.handler;
+      const handler = commands.get("b-commit")?.handler;
       if (!handler) throw new Error("not registered");
       const notes: string[] = [];
       await handler("", {

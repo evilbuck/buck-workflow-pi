@@ -2,23 +2,34 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type * as PiCodingAgent from "@mariozechner/pi-coding-agent";
+import { afterEach, describe, expect, it } from "vitest";
 import { executeWorkflowState, resolveTrustedContext } from "../../skills/_shared/scripts/workflow-state.js";
 import { workflowStateTool } from "./index.js";
+import { confinedFileTools } from "./confined-fs.js";
+import { workflowExecutionTool } from "./execution.js";
 
-const { createAgentSessionMock } = vi.hoisted(() => ({ createAgentSessionMock: vi.fn() }));
-vi.mock("@mariozechner/pi-coding-agent", async () => {
-  const actual = await vi.importActual<typeof PiCodingAgent>("@mariozechner/pi-coding-agent");
-  return { ...actual, createAgentSession: createAgentSessionMock };
-});
-import { restrictedChildTools, runStep } from "../buck-loop/run-step.js";
+/** Tool names and role per confined skill, as a restricted child would receive them. */
+const CONFINED_SKILLS = {
+  "b-review": { tools: ["read", "edit", "write", "grep", "find", "ls"], role: "write" as const },
+  "b-iterate": { tools: ["read", "edit", "write", "grep"], role: "write" as const },
+  "b-save": { tools: ["read", "edit", "write", "grep"], role: "save" as const },
+};
+
+/** Assembles the confined child tool set directly: binding resolved once, not re-read from child-writable Git metadata. */
+async function restrictedChildTools(cwd: string, skill: keyof typeof CONFINED_SKILLS) {
+  const { tools, role } = CONFINED_SKILLS[skill];
+  const context = await resolveTrustedContext(cwd);
+  return [
+    workflowStateTool({ cwd, role, context }),
+    workflowExecutionTool(cwd, false),
+    ...confinedFileTools(cwd, tools),
+  ];
+}
 
 const PRIVATE = "PRIVATE OTHER BRANCH BODY";
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-  createAgentSessionMock.mockReset();
   delete process.env.XDG_CONFIG_HOME;
   delete process.env.BUCK_WORKFLOW_CONFIG;
 });
@@ -76,10 +87,8 @@ describe("delivered restricted file tools", () => {
     git(cwd, ["checkout", "-q", "topic"]);
     symlinkSync(storeFile!, join(cwd, "leak"));
     symlinkSync(machine, join(cwd, "escape"));
-    createAgentSessionMock.mockResolvedValue({ session: { prompt: vi.fn().mockResolvedValue(undefined), messages: [{ role: "assistant", content: "done" }], getContextUsage: () => undefined, subscribe: () => () => {}, abort: vi.fn(), dispose: vi.fn() } });
     process.env.XDG_CONFIG_HOME = join(root, "xdg");
-    await runStep({ select: vi.fn(async () => ({ ok: true as const, id: "provider/picked", thinking: "off" as const })), cwd, skill: "b-review", planOrPhasePath: "plan.md" });
-    const tools = createAgentSessionMock.mock.calls[0]![0].customTools as Tool[];
+    const tools = await restrictedChildTools(cwd, "b-review") as unknown as Tool[];
     const tool = (name: string) => tools.find((item) => item.name === name)!;
     for (const params of [
       { path: storeFile },
@@ -131,9 +140,8 @@ describe("native receipt run binding", () => {
     process.env.BUCK_WORKFLOW_CONFIG = configPath;
     process.env.XDG_CONFIG_HOME = home;
     try {
-      createAgentSessionMock.mockResolvedValue({ session: { prompt: vi.fn().mockResolvedValue(undefined), messages: [{ role: "assistant", content: "done" }], getContextUsage: () => undefined, subscribe: () => () => {}, abort: vi.fn(), dispose: vi.fn() } });
-      await runStep({ select: vi.fn(async () => ({ ok: true as const, id: "provider/picked", thinking: "off" as const })), cwd, skill: "b-save", planOrPhasePath: "plan.md" });
-      const tool = (createAgentSessionMock.mock.calls.at(-1)![0].customTools as Tool[]).find((item) => item.name === "workflow_state")!;
+      const tools = await restrictedChildTools(cwd, "b-save") as unknown as Tool[];
+      const tool = tools.find((item) => item.name === "workflow_state")!;
       const call = async (params: Record<string, unknown>) => JSON.parse(await outcome(tool, params)) as { runId: string; branchId: string; attemptId: string; status: string };
       const receipt = { artifactRevisions: [], receiptKind: "no-fact", metadataDuties: ["probe"] };
       const first = await call({ operation: "write-receipt", attemptId: "attempt-1", status: "attempted", ...receipt });

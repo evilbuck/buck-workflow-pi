@@ -1,0 +1,27 @@
+{
+  "status": "active",
+  "model": "typesafe/jev-1.14.0",
+  "threshold": 0.7,
+  "criteria": [
+    "Under Pi/OMP with extensions loaded, /b-commit runs the deterministic commit extension and /b-pr runs the deterministic PR extension directly (matching /b-save).",
+    "On harnesses without extensions (Claude Code, Codex, Antigravity), /b-commit and /b-pr fall back cleanly to skills/git-commit/SKILL.md and skills/b-pr/SKILL.md.",
+    "prompts/b-save-improved.md, prompts/b-commit-improved.md, prompts/b-pr-improved.md and their commands/ symlinks are removed with all docs/tests updated.",
+    "Orchestrator documentation reflects the 2-orchestrator model (b-full-orchestration, b-graph) + b-auto-fix issue wrapper.",
+    "bun run test and bun run guardrails:check pass."
+  ],
+  "evidence": [
+    "Pi 0.73.1 and OMP 19.5.0 real offline RPC reached commit and PR dry-run deterministic output and b-save missing-run handler with no agent turn.",
+    "Isolated installer verified Claude prompt links to portable git-commit and b-pr, both matching Codex bundled skills with b-commit wrapper, and Antigravity installed skill links. Host extensions disabled expose portable loaders. Portable fork procedure and explicit gh arguments independently exercised with stubs.",
+    "All three old prompts and three old symlinks absent; three canonical symlinks valid; active invocation sweep empty; commands-mirror and Codex tests passed.",
+    "docs/buck-workflow.md:117-121 names b-full-orchestration as linear, b-graph as graph orchestrator and b-auto-fix as single-issue wrapper.",
+    "On Bun 1.4.5 bun run test exited 0 (1660 Vitest, 62 bundled, 102 native, SQLite smoke); bun run guardrails:check exited 0 (unit, complexity, coverage 85.2% vs 84%), all on identical final source hash."
+  ],
+  "probabilities": {
+    "criterion_1": 0.82,
+    "criterion_2": 0.78,
+    "criterion_3": 0.85,
+    "criterion_4": 0.94,
+    "criterion_5": 0.98
+  },
+  "fingerprint": "f64dd024ce20d49f896bde91c178258ad9be87ec955171a5f9be083d149a463a"
+}

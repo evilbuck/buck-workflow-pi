@@ -1,21 +1,20 @@
 /**
- * b-pr-improved Extension
+ * Deterministic /b-pr extension
  *
  * Deterministic, code-driven PR creation — the extension counterpart to the
  * b-pr skill. The whole flow is orchestrated in code (not agent-interpreted
- * prose): it reuses skills/b-pr/scripts/pr-preflight.ts for the git/gh plumbing
+ * prose): it reuses skills/b-pr/scripts/pr-preflight.ts for the Git and connector plumbing
  * (base cache, fetch, rebase, conflict detection, gather) and invokes the model
  * inline via createAgentSession for the two steps that need intelligence —
- * conflict resolution and PR-description synthesis — then pushes and creates the PR.
+ * conflict resolution and PR-description synthesis — then creates the PR from a published head.
  *
  * Unlike the deprecated b-flow (xstate orchestration), this is a single
  * self-contained command. The deterministic
- * core (cache / fetch / rebase / conflict-detect / push / gh) always works;
+ * core (cache / fetch / rebase / conflict-detect / push / create) always works;
  * the AI steps degrade gracefully if no model is available.
  *
- * Cross-platform: under Pi/OMP with the extension loaded this runs the code
- * path. Without it, commands/b-pr-improved.md falls back to the b-pr skill,
- * which shares the same preflight procedure but leaves pushing to the caller.
+ * Pi/OMP dispatch /b-pr here when loaded. Otherwise the prompt loads the
+ * portable b-pr skill, which shares the preflight but does not push for the caller.
  */
 
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
@@ -26,6 +25,10 @@ import { execFileCaptured } from "../subprocess.js";
 import { execGit } from "../git-exec.js";
 import { createActivity, type Activity, type ActivityEvent } from "../extension-activity.js";
 import { runOmpModelSession } from "../omp-models.js";
+import { createGitHubPr } from "../../skills/_shared/connectors/github.js";
+import {
+  headSelector, observePublication, PrError, prError, requireLocalHead, requirePublished, verifiedPushUrl, type PrTarget,
+} from "../../skills/b-pr/scripts/pr-publication.js";
 
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -36,38 +39,39 @@ const DESCRIPTION_PROMPT = join(HERE, "..", "..", "skills", "b-pr", "description
 
 const MAX_CONFLICT_ATTEMPTS = 20;
 
-// ---------- git / gh helpers ----------
+// ---------- Git helpers ----------
 
 
 async function execGitPush(args: string[], cwd: string): Promise<void> {
   const result = await execFileCaptured("git", args, cwd);
   if (result.code !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim() || result.stdout.trim() || "unknown"}`);
+    throw new PrError("git push failed. Check origin write access, the branch tip, and local hooks before retrying.");
   }
 }
 
-export async function pushBranchIfAhead(branch: string, cwd: string, allowForceWithLease = false): Promise<boolean> {
+async function pushBranchIfAhead(
+  cwd: string, branch: string, head: string, remoteTip: string | undefined, url: string, allowForceWithLease: boolean,
+): Promise<void> {
   const remoteRef = `refs/remotes/origin/${branch}`;
-  try {
-    execGit(["rev-parse", "--verify", remoteRef], cwd);
-  } catch {
-    await execGitPush(["push", "-u", "origin", branch], cwd);
-    return true;
-  }
+  const branchRef = `refs/heads/${branch}`;
+  const args = ["-c", `http.${url}.followRedirects=false`, "push", "--no-follow-tags", "--recurse-submodules=no"];
+  if (!remoteTip) return execGitPush([...args, "origin", `${head}:${branchRef}`], cwd);
 
-  const [behind, ahead] = execGit(["rev-list", "--left-right", "--count", `${remoteRef}...${branch}`], cwd)
+  const [behind, ahead] = execGit(["rev-list", "--left-right", "--count", `${remoteTip}...${head}`], cwd)
     .trim()
     .split(/\s+/)
     .map(Number);
-  if (ahead === 0) return false;
+  if (ahead === 0) return;
   if (behind > 0 && !allowForceWithLease) {
-    throw new Error(`${remoteRef} has ${behind} commit(s) missing locally; refusing to overwrite it`);
+    throw new PrError(`${remoteRef} has ${behind} commit(s) missing locally; refusing to overwrite it.`);
   }
 
-  const args = ["push"];
-  if (behind > 0) args.push("--force-with-lease");
-  await execGitPush([...args, "-u", "origin", branch], cwd);
-  return true;
+  if (behind > 0) {
+    const tracked = execGit(["rev-parse", "--verify", remoteRef], cwd).trim();
+    if (tracked !== remoteTip) throw new PrError(`${remoteRef} changed since fetch; refusing to overwrite it.`);
+    args.push(`--force-with-lease=${branchRef}:${remoteTip}`);
+  }
+  await execGitPush([...args, "origin", `${head}:${branchRef}`], cwd);
 }
 
 function conflictedFiles(cwd: string): string[] {
@@ -133,7 +137,7 @@ async function resolveRebaseConflicts(
     try {
       await runModelSession(cwd, ["read", "edit"], prompt, modelOverride, onActivity);
     } catch (e: unknown) {
-      notify(`⚠️ conflict-resolution model call failed: ${(e as Error).message}. Resolve manually, then re-run /b-pr-improved.`, "warning");
+      notify(`⚠️ conflict-resolution model call failed: ${(e as Error).message}. Resolve manually, then re-run /b-pr.`, "warning");
       return false;
     }
 
@@ -146,15 +150,15 @@ async function resolveRebaseConflicts(
     }
     try {
       execGit(["rebase", "--continue"], cwd, { GIT_EDITOR: "true" });
-    } catch (e: unknown) {
+    } catch {
       // --continue exits non-zero on the next conflict (expected — loop) or on a real error.
       if (conflictedFiles(cwd).length === 0) {
-        notify(`⚠️ git rebase --continue failed: ${(e as Error).message}`, "warning");
+        notify("⚠️ git rebase --continue failed. Check the rebase state and hooks before retrying.", "warning");
         return false;
       }
     }
   }
-  notify(`⚠️ gave up after ${MAX_CONFLICT_ATTEMPTS} conflict-resolution attempts. Resolve manually, then re-run /b-pr-improved.`, "warning");
+  notify(`⚠️ gave up after ${MAX_CONFLICT_ATTEMPTS} conflict-resolution attempts. Resolve manually, then re-run /b-pr.`, "warning");
   return false;
 }
 
@@ -177,7 +181,7 @@ const MAX_DIFF_STAT_CHARS = 8000;
 
 function descriptionDiffStat(cwd: string, gather: Record<string, unknown>): string {
   try {
-    const base = (gather.chosen_base as string) ?? "base";
+    const base = (gather.base_ref as string) ?? (gather.chosen_base as string);
     return execGit(["diff", "--stat", `${base}...HEAD`], cwd).trim().slice(0, MAX_DIFF_STAT_CHARS);
   } catch {
     // Best-effort context: a missing base ref must not block description synthesis.
@@ -228,6 +232,7 @@ interface Options {
   draft: boolean;
   dryRun: boolean;
   noCache: boolean;
+  push: boolean;
   model?: string;
 }
 
@@ -246,6 +251,7 @@ function parseArgs(args: string): Options {
     draft: tokens.includes("--draft"),
     dryRun: tokens.includes("--dry-run"),
     noCache: tokens.includes("--no-cache"),
+    push: tokens.includes("--push"),
     model: get("--model"),
   };
 }
@@ -271,6 +277,7 @@ function preflightArgs(opts: Options): string[] {
   if (opts.base) pfArgs.push("--base", opts.base);
   if (opts.noCache) pfArgs.push("--no-cache");
   if (opts.dryRun) pfArgs.push("--dry-run");
+  else if (opts.push) pfArgs.push("--push");
   return pfArgs;
 }
 
@@ -298,11 +305,11 @@ async function resolveConflictAndRerun(
   activity: Activity,
   notify: Notify,
 ): Promise<Preflight | null> {
-  const base = (pf.json?.chosen_base as string | undefined) ?? "base";
+  const base = (pf.json?.base_ref as string | undefined) ?? "base";
   activity.phase(`Rebase conflict in ${(pf.json?.conflicted_files as unknown[]).length} file(s). Resolving…`);
   const ok = await resolveRebaseConflicts(cwd, base, opts.model, activity.ingest, notify);
   if (!ok) return null;
-  const rerunArgs = opts.base ? ["--base", opts.base] : [];
+  const rerunArgs = preflightArgs({ ...opts, base: pf.json?.chosen_base as string });
   activity.phase("preflight…");
   const rerun = await runPreflight(rerunArgs, cwd);
   if (rerun.code !== 0) {
@@ -310,6 +317,14 @@ async function resolveConflictAndRerun(
     return null;
   }
   return rerun;
+}
+
+function retryCommand(opts: Options): string {
+  const retry = ["/b-pr", "--base", "<branch>", ...preflightArgs({ ...opts, push: false })];
+  if (opts.draft) retry.push("--draft");
+  if (opts.model) retry.push("--model", opts.model);
+  if (opts.push) retry.push("--push");
+  return retry.join(" ");
 }
 
 async function runPreflightPhase(
@@ -325,7 +340,7 @@ async function runPreflightPhase(
   // Cache miss → the script surfaced candidates but no chosen base. Ask once.
   if (pf.code === 0 && pf.json && !pf.json.chosen_base && pf.json.base_candidates) {
     const names = (pf.json.base_candidates as Array<{ name: string }>).map((c) => c.name).join(", ");
-    notify(`No cached base. Re-run: /b-pr-improved --base <branch> (candidates: ${names})`, "info");
+    notify(`No cached base. Re-run: ${retryCommand(opts)} (candidates: ${names})`, "info");
     return null;
   }
 
@@ -345,11 +360,33 @@ async function runPreflightPhase(
   return { json: pf.json, rebased };
 }
 
-async function runBprImproved(args: string, ctx: { cwd: string; ui: CommandUI }): Promise<void> {
+async function publicationBeforeDraft(
+  cwd: string, target: PrTarget, head: string, sha: string, push: boolean,
+): Promise<string | undefined> {
+  const tip = await observePublication(cwd, target, head, sha);
+  if (!push) requirePublished(tip, sha, head, "Publish it explicitly or retry with /b-pr --push.");
+  return tip;
+}
+
+async function publishWithOptIn(
+  cwd: string, target: PrTarget, head: string, sha: string, tip: string | undefined, rebased: boolean, activity: Activity,
+): Promise<void> {
+  const url = await verifiedPushUrl(cwd, target.headRepo);
+  const ref = `refs/heads/${head}`;
+  const observed = await execFileCaptured("git", ["ls-remote", "--refs", "origin", ref], cwd);
+  if (observed.code !== 0 || observed.stdout.trim() !== (tip ? `${tip}\t${ref}` : "")) {
+    throw new PrError("Origin Git transport and the GitHub API disagree on the branch tip; refusing to push.");
+  }
+  await requireLocalHead(cwd, head, sha);
+  activity.phase(`Pushing ${head}…`);
+  await pushBranchIfAhead(cwd, head, sha, tip, url, rebased);
+}
+
+async function runBPr(args: string, ctx: { cwd: string; ui: CommandUI }): Promise<void> {
   const cwd = ctx.cwd;
   const notify = ctx.ui.notify;
   const opts = parseArgs(args);
-  const activity = createActivity({ ui: ctx.ui, command: "b-pr-improved" });
+  const activity = createActivity({ ui: ctx.ui, command: "b-pr" });
 
   try {
     const pre = await runPreflightPhase(opts, cwd, activity, notify);
@@ -359,35 +396,31 @@ async function runBprImproved(args: string, ctx: { cwd: string; ui: CommandUI })
     const gather = pre.json;
     const base = gather.chosen_base as string;
     const head = gather.current_branch as string;
+    const sha = gather.head_sha as string;
 
     if (opts.dryRun) {
       notify(`[dry-run] Would create PR: ${head} → ${base} (${(gather.commits as unknown[])?.length ?? 0} commits)`, "info");
       return;
     }
 
-    try {
-      activity.phase(`Pushing ${head}…`);
-      if (await pushBranchIfAhead(head, cwd, rebased)) notify(`Pushed ${head} to origin.`, "info");
-    } catch (e: unknown) {
-      notify(`Branch push failed: ${(e as Error).message}`, "warning");
-      return;
-    }
+    const target = gather.pr_target as PrTarget;
+    const tip = await publicationBeforeDraft(cwd, target, head, sha, opts.push);
 
     // 2. Synthesize description + title (model; degrades to a template).
     activity.phase("Synthesizing PR description…");
     const description = await synthesizeDescription(cwd, gather, opts.model, activity.ingest);
     const title = deriveTitle(gather);
+    if (opts.push && tip !== sha) await publishWithOptIn(cwd, target, head, sha, tip, rebased, activity);
+    requirePublished(await observePublication(cwd, target, head, sha), sha, head);
+    await requireLocalHead(cwd, head, sha);
 
-    // 3. Create the PR via gh.
-    activity.phase("Creating PR with gh…");
-    const ghArgs = ["pr", "create", "--base", base, "--title", title, "--body", description];
-    if (opts.draft) ghArgs.push("--draft");
-    const gh = await execFileCaptured("gh", ghArgs, cwd);
-    if (gh.code !== 0) {
-      notify(`gh pr create failed: ${gh.stderr.trim() || gh.stdout.trim() || "unknown"}`, "warning");
-      return;
-    }
-    activity.succeed(`✅ PR created: ${gh.stdout.trim()}`);
+    activity.phase("Creating PR…");
+    const link = await createGitHubPr(cwd, {
+      repo: target.repo, base, head: headSelector(target, head), title, body: description, draft: opts.draft,
+    });
+    activity.succeed(`✅ PR created: ${link}`);
+  } catch (e: unknown) {
+    notify(`PR creation stopped: ${prError(e)}`, "warning");
   } finally {
     activity.dispose();
   }
@@ -396,15 +429,15 @@ async function runBprImproved(args: string, ctx: { cwd: string; ui: CommandUI })
 // ---------- wiring ----------
 
 export function wire(pi: ExtensionAPI): void {
-  pi.registerCommand("b-pr-improved", {
-    description: "Deterministic PR: cached base, auto-rebase, push, inline conflict resolution + description, then gh pr create",
+  pi.registerCommand("b-pr", {
+    description: "Create a PR from a published head; --push opts into publishing, --dry-run is read-only",
     getArgumentCompletions(prefix: string) {
-      return ["--base", "--draft", "--dry-run", "--no-cache", "--model"]
+      return ["--base", "--draft", "--dry-run", "--no-cache", "--model", "--push"]
         .filter((o) => o.startsWith(prefix))
         .map((o) => ({ value: o, label: o }));
     },
     handler: async (args: string, ctx: { cwd: string; ui: CommandUI }) => {
-      await runBprImproved(args, ctx);
+      await runBPr(args, ctx);
     },
   });
 }

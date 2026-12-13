@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const captured: { calls: Array<[string, unknown?]>; handle: object | null } = {
+const captured: { calls: Array<[string, unknown?]>; handle: object | null; modelOverride?: string } = {
   calls: [],
   handle: null,
 };
@@ -36,7 +36,10 @@ vi.mock("../../omp-models.js", async () => {
   const actual = await vi.importActual<typeof import("../../omp-models.js")>("../../omp-models.js");
   return {
     ...actual,
-    runOmpModelSession: async () => '{"title":"feat(scope): sample","body":"Body"}',
+    runOmpModelSession: async ({ modelOverride }: { modelOverride?: string }) => {
+      captured.modelOverride = modelOverride;
+      return '{"title":"feat(scope): sample","body":"Body"}';
+    },
   };
 });
 
@@ -64,14 +67,18 @@ function makeRepo(): string {
   return dir;
 }
 
-describe("b-commit-improved drafting → committing", () => {
+describe("b-commit drafting → committing", () => {
   beforeEach(() => {
     captured.calls = [];
     captured.handle = null;
+    captured.modelOverride = undefined;
   });
 
   it("exercises Drafting and Committing phases when the model returns a valid draft", async () => {
     const dir = makeRepo();
+    const draft = join(dir, ".context", "draft-commit.md");
+    const draftText = "## Title\n\nfix: do not use this draft\n";
+    writeFileSync(draft, draftText);
     try {
       const { wire } = await import("../index.js");
       const commands = new Map<string, { handler: (args: string, ctx: unknown) => Promise<void> }>();
@@ -82,10 +89,10 @@ describe("b-commit-improved drafting → committing", () => {
         registerTool: vi.fn(),
       } as unknown as Parameters<typeof wire>[0];
       wire(api);
-      const handler = commands.get("b-commit-improved")?.handler;
+      const handler = commands.get("b-commit")?.handler;
       if (!handler) throw new Error("not registered");
       const notes: string[] = [];
-      await handler("", {
+      await handler("--no-draft --model provider/commit-test", {
         cwd: dir,
         ui: { notify: (m: string) => notes.push(m), setStatus: () => {}, setWidget: () => {} },
       });
@@ -95,6 +102,8 @@ describe("b-commit-improved drafting → committing", () => {
       expect(captured.calls.filter((c) => c[0] === "succeed")).toHaveLength(1);
       expect(captured.calls.filter((c) => c[0] === "dispose")).toHaveLength(1);
       expect(notes.some((n) => /feat\(scope\): sample/.test(n))).toBe(true);
+      expect(captured.modelOverride).toBe("provider/commit-test");
+      expect(readFileSync(draft, "utf8")).toBe(draftText);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

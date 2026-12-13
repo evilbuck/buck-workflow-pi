@@ -43,6 +43,19 @@ function storeFor(cwd: string): RepoFilesStorageStore {
   const manifest = join(cwd, ".context", "workflow", "storage");
   return new RepoFilesStorageStore({ contextRoot: join(cwd, ".context"), manifestRoot: manifest });
 }
+function breakProjectionProof(cwd: string, ref: { subjectId: string; logicalName: string }, fault: string): void {
+  const root = join(cwd, ".context", "workflow", "storage");
+  const path = join(root, "projections.json");
+  if (fault === "missing stamp") return rmSync(path);
+  const stamp = JSON.parse(readFileSync(path, "utf8"));
+  const relative = `${ref.subjectId}/${ref.logicalName}`;
+  const owner = stamp.owners[relative];
+  const marked = stamp.projected[owner];
+  if (fault === "corrupt blob") return writeFileSync(join(root, "revisions", `${marked.sha256}.bin`), "different immutable bytes");
+  if (fault === "wrong hash") marked.sha256 = "0".repeat(64);
+  if (fault === "wrong revision") marked.revision = "not-current";
+  writeFileSync(path, JSON.stringify(stamp));
+}
 function config(dir: string, yaml: string): void {
   const path = join(dir, "config.yaml");
   writeFileSync(path, yaml);
@@ -120,6 +133,60 @@ describe("workflow_state trusted operations", () => {
     expect(found.map((item) => item.logicalName)).toEqual(["a.md"]);
     expect(found[0]).toMatchObject({ rank: 1, valueScore: 4 });
   });
+
+  it("keeps unadopted backlog projections, then registers by CAS without dropping rows or duplicating a retry", async () => {
+    const cwd = temp("wf-backlog-projection-");
+    const folder = join(cwd, ".context", "backlog");
+    mkdirSync(join(folder, "items"), { recursive: true });
+    const queue = { subjectId: "backlog", kind: "backlog" as const, logicalName: "todo.md" };
+    const item = { ...queue, logicalName: "items/existing.md" };
+    const existing = "# Existing\n";
+    const initial = "# Queue\n- [ ] [Existing](items/existing.md)\n";
+    writeFileSync(join(folder, "todo.md"), initial);
+    writeFileSync(join(folder, item.logicalName), existing);
+    const bound = { cwd, store: storeFor(cwd), context: context(), role: "save" as const };
+    const call = (request: Parameters<typeof executeWorkflowState>[0]["request"]) => executeWorkflowState({ ...bound, request });
+    const write = (ref: typeof queue, body: string, expectedRevision: string | null) =>
+      call({ operation: "write", ref, body, expectedRevision }) as Promise<{ revision: string; token: string }>;
+    await expect(write(queue, "# Empty replacement\n", null)).rejects.toThrow(/editable projection differs/);
+    await expect(write(item, "# Unrelated same-name item\n", null)).rejects.toThrow(/editable projection differs/);
+    expect(readFileSync(join(folder, "todo.md"), "utf8")).toBe(initial);
+    expect(readFileSync(join(folder, item.logicalName), "utf8")).toBe(existing);
+    const retainedItem = await write(item, existing, null);
+    const retainedQueue = await write(queue, initial, null);
+    await expect(write(item, existing, null)).rejects.toThrow(/stale revision/);
+    expect(await call({ operation: "read", ref: item })).toMatchObject({ revision: retainedItem.revision, text: existing });
+
+    const concurrent = `${initial}- [ ] [Other](items/other.md)\n`;
+    const newerQueue = await write(queue, concurrent, retainedQueue.revision);
+    const appended = "- [ ] [New](items/new.md)\n";
+    const update = { operation: "correct" as const, ref: queue, body: `${concurrent}${appended}`,
+      predecessorRevision: newerQueue.revision, idempotencyKey: `register-backlog:new:${newerQueue.revision}` };
+    await expect(call({ ...update, predecessorRevision: retainedQueue.revision })).rejects.toThrow(/stale correction/);
+    expect(await call(update)).toMatchObject({ text: `${concurrent}${appended}` });
+    const result = await call(update);
+    expect(await call({ operation: "read", ref: queue })).toEqual(result);
+    expect(readFileSync(join(folder, "todo.md"), "utf8")).toBe(`${concurrent}${appended}`);
+  });
+
+  it("refuses to shadow the flat legacy queue and creates a fresh queue with zero config", async () => {
+    const cwd = temp("wf-backlog-legacy-");
+    const ref = { subjectId: "backlog", kind: "backlog" as const, logicalName: "todo.md" };
+    const contextDirectory = join(cwd, ".context");
+    mkdirSync(contextDirectory);
+    writeFileSync(join(contextDirectory, "backlog.md"), "# Legacy tasks\n");
+    const env = { ...process.env, BUCK_WORKFLOW_CONFIG: undefined, XDG_CONFIG_HOME: temp("wf-noconfig-") };
+    const script = resolve("skills/_shared/scripts/workflow-state-cli.ts");
+    const write = (root: string) => execFileSync("bun", [script, "write", "--subject", "backlog",
+      JSON.stringify({ ...ref, body: "# New queue\n", expectedRevision: null })],
+      { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    expect(() => write(cwd)).toThrow(/legacy .context\/backlog.md exists/);
+    expect(readFileSync(join(contextDirectory, "backlog.md"), "utf8")).toBe("# Legacy tasks\n");
+    expect(existsSync(join(contextDirectory, "backlog", "todo.md"))).toBe(false);
+    const fresh = temp("wf-backlog-fresh-");
+    expect(JSON.parse(write(fresh))).toMatchObject({ text: "# New queue\n" });
+    expect(readFileSync(join(fresh, ".context", "backlog", "todo.md"), "utf8")).toBe("# New queue\n");
+  });
 });
 
 describe("visible reference resolution", () => {
@@ -137,6 +204,87 @@ describe("visible reference resolution", () => {
     await write("branch-1", "overlay fact");
     expect(await executeWorkflowState({ ...bound, request: { operation: "read", ref } })).toMatchObject({ text: "overlay fact" });
   });
+
+  it("corrects an inherited plan at the same logical ref without overwriting publication or concurrent edits", async () => {
+    const cwd = temp("wf-plan-correction-");
+    const store = storeFor(cwd);
+    const ref = { subjectId: "demo", kind: "plan" as const, logicalName: "plan-demo.md" };
+    const link = { subjectId: "demo", kind: "research" as const, logicalName: "research-demo.md" };
+    const newer = (branchId: string) => ({ cwd, store, role: "save" as const, context: context({ branchId }) });
+    const baseline = await executeWorkflowState({ ...newer("published"), request: {
+      operation: "write", ref, links: [link], expectedRevision: null, body: "# Published plan\n",
+    } }) as { revision: string; token: string };
+    const bound = { cwd, store, role: "save" as const, context: context({ publishedRevisionIds: [baseline.revision] }) };
+    const inherited = await executeWorkflowState({ ...bound, request: { operation: "read", ref } });
+    expect(inherited).toMatchObject({ revision: baseline.revision, text: "# Published plan\n" });
+    const update = { operation: "correct" as const, token: baseline.token, predecessorRevision: baseline.revision,
+      body: "# Revised locally\n", idempotencyKey: `revise-plan:${baseline.revision}:fixture-update` };
+    const corrected = await executeWorkflowState({ ...bound, request: update }) as { revision: string; token: string };
+    expect(corrected).toMatchObject({ ...ref, text: "# Revised locally\n" });
+    expect(await executeWorkflowState({ ...bound, request: update })).toEqual(corrected);
+    const branchKey = { ...ref, projectId: bound.context.projectId, branchId: bound.context.branchId };
+    expect((await store.read(branchKey))?.links).toMatchObject([link]);
+    await expect(executeWorkflowState({ ...bound, request: {
+      ...update, body: "# Another incompatible revision\n", idempotencyKey: "different-request",
+    } })).rejects.toThrow(/stale correction/);
+    writeFileSync(join(cwd, ".context", ref.subjectId, ref.logicalName), "# Concurrent file edit\n");
+    await expect(executeWorkflowState({ ...bound, request: {
+      ...update, token: corrected.token, predecessorRevision: corrected.revision, idempotencyKey: "file-race",
+    } })).rejects.toThrow(/stale correction|editable projection differs/);
+    expect(await executeWorkflowState({ ...bound, request: { operation: "read", ref } })).toMatchObject({ text: "# Concurrent file edit\n" });
+    const reader = { ...bound, context: context({ branchId: "another-reader", publishedRevisionIds: [baseline.revision] }) };
+    expect(await executeWorkflowState({ ...reader, request: { operation: "read", ref } }))
+      .toMatchObject({ revision: baseline.revision, text: "# Published plan\n" });
+  });
+
+  it("refuses a first inherited plan correction over a projection edited after read", async () => {
+    const cwd = temp("wf-plan-first-correction-");
+    const store = storeFor(cwd);
+    const ref = { subjectId: "demo", kind: "plan" as const, logicalName: "plan-demo.md" };
+    const file = join(cwd, ".context", ref.subjectId, ref.logicalName);
+    const baseline = await executeWorkflowState({ cwd, store, role: "write", context: context({ branchId: "published" }),
+      request: { operation: "write", ref, body: "# Published plan\n" } }) as { revision: string; token: string };
+    const bound = { cwd, store, role: "save" as const, context: context({ publishedRevisionIds: [baseline.revision] }) };
+    expect(await executeWorkflowState({ ...bound, request: { operation: "read", ref } })).toMatchObject(baseline);
+
+    const changed = "# Unretained local edit\n";
+    writeFileSync(file, changed);
+    const correction = { operation: "correct" as const, token: baseline.token, predecessorRevision: baseline.revision,
+      body: "# Revised plan\n", idempotencyKey: "first-correction" };
+    await expect(executeWorkflowState({ ...bound, request: correction })).rejects.toThrow(/editable projection differs/);
+    await expect(executeWorkflowState({ ...bound, request: {
+      ...correction, body: changed, idempotencyKey: "same-as-unretained-edit",
+    } })).rejects.toThrow(/editable projection differs/);
+    expect(readFileSync(file, "utf8")).toBe(changed);
+    expect(await executeWorkflowState({ ...bound, request: { operation: "read", ref } })).toMatchObject(baseline);
+
+    rmSync(file);
+    expect(await executeWorkflowState({ ...bound, request: correction })).toMatchObject({ text: correction.body });
+    expect(readFileSync(file, "utf8")).toBe(correction.body);
+  });
+
+  it.each(["missing stamp", "wrong owner", "wrong hash", "wrong revision", "corrupt blob"])(
+    "refuses a first inherited correction when unchanged-looking bytes lack valid projection proof: %s", async fault => {
+      const cwd = temp("wf-plan-projection-proof-");
+      const store = storeFor(cwd);
+      const ref = { subjectId: "demo", kind: "plan" as const, logicalName: "plan-demo.md" };
+      const baseline = await executeWorkflowState({
+        cwd, store, role: "write", context: context({ branchId: "published" }),
+        request: { operation: "write", ref, body: "# Published\n" },
+      }) as { revision: string };
+      if (fault === "wrong owner") {
+        await executeWorkflowState({ cwd, store, role: "write", context: context({ projectId: "another-project" }),
+          request: { operation: "write", ref, body: "# Published\n" } });
+      } else {
+        breakProjectionProof(cwd, ref, fault);
+      }
+      const bound = { cwd, store, role: "save" as const, context: context({ publishedRevisionIds: [baseline.revision] }) };
+      await expect(executeWorkflowState({ ...bound, request: {
+        operation: "correct", ref, predecessorRevision: baseline.revision, body: "# Replacement\n", idempotencyKey: fault,
+      } })).rejects.toThrow(/editable projection differs/);
+      expect(readFileSync(join(cwd, ".context", ref.subjectId, ref.logicalName), "utf8")).toBe("# Published\n");
+    },
+  );
 });
 
 describe("portable executable access", () => {

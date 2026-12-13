@@ -1,6 +1,6 @@
 # Install Bubblewrap for restricted stages
 
-Restricted `/buck-loop` command stages run through `workflow_exec`. On Linux that binary is `/usr/bin/bwrap`. If it is missing, the stage fails closed. There is no host-shell fallback.
+`workflow_exec` (`extensions/workflow-state/execution.ts`) executes commands inside a Bubblewrap sandbox. On Linux that binary is `/usr/bin/bwrap`. If it is missing, execution fails closed. There is no host-shell fallback. No live command currently wires `workflow_exec`: phased plans run stage-by-stage through harness subagents (`/b-full-orchestration`), and interactive stages run unsandboxed — neither inherits this confinement.
 
 ## Steps
 

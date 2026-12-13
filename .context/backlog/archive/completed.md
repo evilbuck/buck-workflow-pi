@@ -124,3 +124,11 @@
 - [x] Phase 1: OMP stubs to docs (2026-11-16) — `2026-10-01.skill-command-viability/index.md`. Phase 1 (D1) retired omp-goal/omp-orchestrate/omp-workflow stubs and moved the 6-step protocol to docs/buck-workflow.md.
 
 - [x] Sync living docs to canonical b-save skill (2026-11-16) — `2026-10-01.skill-command-viability/index.md`. Consolidated b-save, b-save-improved, and deprecated-b-save into canonical skills/b-save/SKILL.md and updated living docs.
+
+- [x] Phase 1: Prune Dead Weight & Move Extras (2026-12-11) — [archive](2026-12/phase-1-prune-and-move-extras.md); [Phase 1](../../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-1-prune-and-move-extras.md). Cycle 3 review passed; all four acceptance criteria verified.
+
+- [x] Phase 2: Unify -improved Commands & Orchestrators (2026-12-11) — `2026-12-11.workflow-reorg-and-tommy-adoptions/index.md`. Canonical checkpoint commands and portable fallbacks verified; see the Phase 2 review and acceptance evidence.
+
+- [x] Phase 3: Consolidate Overlapping Skill Clusters (2026-12-11) — [archive](2026-12/phase-3-consolidate-skill-clusters.md); [Phase 3](../../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-3-consolidate-skill-clusters.md). Final review passed; all five acceptance criteria verified.
+
+- [x] Phase 4: Two-Tier Manifest & Installer `--extras` (2026-12-11) — [archive](2026-12/phase-4-manifest-and-extras-installer.md); [Phase 4](../../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-4-manifest-and-extras-installer.md). Final review and all four acceptance criteria passed.

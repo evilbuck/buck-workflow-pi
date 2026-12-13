@@ -14,24 +14,11 @@ Transform a `.context/` plan, phase, or brainstorm artifact into a **single-page
 - After `/b-brainstorm` — sketch the proposed direction visually
 - When someone says "show me the architecture", "visualize the plan", "render the blueprint"
 - When you need a quick-to-scan technical summary rather than a full briefing package
-- Use `/b-present` for full multi-page briefing packages; use `/b-blueprint` for focused technical blueprints
-
-## Relationship to b-present
-
-| Feature | b-present | b-blueprint |
-|---------|-----------|-------------|
-| Purpose | Shareable briefing package | Technical architecture poster |
-| Pages | Multi-page static site | Single HTML file |
-| Navigation | Sidebar + section links | Scroll-based sections |
-| Focus | Narrative + overview | Code + diagrams + file changes |
-| Audience | Stakeholders, reviewers | Engineers, implementers |
-| Output | `presentations/<slug>/` directory | `presentations/<slug>/blueprint.html` |
-
-Both can coexist — generate a blueprint for the implementer and a briefing for the reviewer.
+- Use `/b-blueprint` for focused technical blueprints — single-page, code + diagrams
 
 ## Input Resolution
 
-Follow the same discovery as b-present:
+Follow the standard artifact discovery:
 
 1. **Explicit path** provided by user → use that
 2. **Subject `index.md`** → read first, follow links
@@ -53,7 +40,7 @@ find .context/ -name "spec-*.md" | sort
 - Write to: `presentations/<slug>/blueprint.html` (single file)
 - Optionally write supporting `assets/blueprint.css` if the user requests customization
 - Do not modify source artifacts
-- Coexists with b-present output in the same `presentations/` directory
+- Previous `b-blueprint` output in the same `presentations/` directory is preserved under its own slug
 
 Durable Buck artifacts are addressed through `workflow_state` or `bun skills/_shared/scripts/workflow-state-cli.ts`, per `skills/_shared/workflow-state-access.md`. The logical names below are the artifact identity. A `.context/` path is only the repo-files projection, not a required input. Do not construct SQL or call `sql_memory`.
 
@@ -218,8 +205,10 @@ Source: <source-artifact-path>
 After writing the HTML, retain the presentation package before reporting success:
 
 ```bash
-bun skills/b-present/scripts/retain-package.ts presentations/<slug>
+bun skills/b-blueprint/scripts/retain-package.ts presentations/<slug>
 ```
+
+`skills/b-blueprint/scripts/retain-package.ts` ships beside this `SKILL.md`; resolve the script path relative to this file's directory when the working directory is not the package root, or pass `--cwd <dir>` to retain a package that lives in another checkout.
 
 Retention failure means the blueprint is not durable; report the error instead
 of claiming completion. Include the returned `runId` and retained file count.
@@ -362,7 +351,7 @@ Group by action type (NEW first, then MODIFY, then DELETE) for quick scanning.
 
 ## Visual System
 
-The blueprint uses the shared design language defined in **`skills/_shared/design-brief.jsonc`** — the same one `b-present` and every other generated HTML deliverable uses. Read the brief before adding a component or a colour.
+The blueprint uses the shared design language defined in **`skills/_shared/design-brief.jsonc`** — the same one every generated HTML deliverable uses. Read the brief before adding a component or a colour.
 
 In short: warm paper, not app chrome. An off-white ground, white raised panels, hairline warm-grey rules, one deep-teal accent carrying every interactive and emphatic state, two series accents for comparing labelled sides, and four status colours. Light-only by decision — printable and linkable, so there is no dark mode and no `prefers-color-scheme` block.
 
@@ -402,7 +391,6 @@ Read `references/blueprint-template.html` for the complete HTML/CSS boilerplate.
 | `/b-brainstorm` | After brainstorming — sketch the direction |
 | `/b-build` | Reference during implementation |
 | `/b-review` | Review blueprint accuracy against what was built |
-| `/b-present` | Coexists — blueprint for engineers, briefing for stakeholders |
 
 **Typical flow**: `b-plan` → `b-blueprint` → review → `b-build`
 
@@ -413,5 +401,5 @@ Read `references/blueprint-template.html` for the complete HTML/CSS boilerplate.
 - Do NOT add JavaScript frameworks — pure HTML/CSS + Mermaid CDN only
 - Do NOT include full file contents in code snippets — show the relevant change only
 - Do NOT generate diagrams for trivial single-file changes
-- Do NOT make the blueprint a replacement for b-present — different purposes
+- Do NOT turn the blueprint into a multi-page briefing package — it stays a single-page technical poster
 

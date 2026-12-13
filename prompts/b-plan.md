@@ -1,5 +1,5 @@
 ---
-description: Create a bounded implementation plan; works standalone and detects or bootstraps the full Buck Workflow when unavailable
+description: Create a bounded implementation plan or revise the current subject's existing plan in place; works standalone or with the full Buck Workflow
 ---
 
 # B-Plan

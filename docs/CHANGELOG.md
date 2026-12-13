@@ -6,6 +6,9 @@ User-facing changes to Buck Workflow. This record starts with changes integrated
 
 ### Added
 
+- **Live visual QA toolkit (`/b-walk-ui`, `/b-qa`, and `skills/_shared/ui/`).** Supports OMP browser/computer tools with `agent-browser` CLI and local Playwright fallback, objective before/after UI captures for `/b-pr`, retry-Fail-twice interactive QA with self-contained filterable HTML verdict reports (`Pass` / `Pass with observations` / `Fail` / `Not run`), and direct UI proof recognition in `b-proof-of-done`.
+- **Voice filters (`/teach-me`, `/plain-english`) and the adversarial simplicity court (`/review-simplicity`).** Shared tone invariants live in `skills/_shared/tone-guide.md`. `/b-pr` uses the `teach-me` narrative structure, `/b-diagnose` offers a `plain-english` stakeholder RCA summary, and `/skill:code-review --mode=simplicity` runs the read-only Challenger vs. Defender vs. Judge complexity court (with `--apply` available standalone via `/review-simplicity --apply`).
+- **Select a code host or issue tracker per project or checkout.** GitHub remains the default. Set a shared selector or a personal override and verify the effective choice locally. [Select a connector for a checkout](howto/select-a-connector.md)
 - **`/b-refactor` removes one piece of accidental complexity per run.** Targeted path, symbol, or smell — or one found candidate. Behavior stays pinned. Each run is one PR-sized diff; the night loop is the caller. Next step is `/b-review`.
 
 ### Changed
@@ -15,6 +18,7 @@ User-facing changes to Buck Workflow. This record starts with changes integrated
 - **Memory access uses one configured adapter across harnesses.** Bootstrap and save guidance use native `workflow_state` or its CLI, with current-branch/published-baseline visibility and no legacy SQL or filesystem fallback. Exact published revisions alone may be mirrored into harness LTM.
 - **Acceptance criteria determine Buck-loop phase completion.** A non-empty `acceptance_criteria` list must be fully checked before a phase counts as complete, even if its status says `completed`. Fully checked phases automatically synchronize `status: completed`, `completed_at`, and phase overview entries. Phases without a non-empty criteria list retain status-based completion.
 - **fix-pr uses native feedback tooling when available.** The skill collects an exhaustive feedback inventory through the registered `fix_pr_feedback` tool, with the portable CLI as fallback. Native `pr://` views support orientation and targeted inspection, but are not evidence of completeness or settlement. Canonical and Codex skill instructions are synchronized.
+- **Retired the Buck-loop runner and superseded skills and commands.** `manage-herdr-panes` and `product-tour` moved to `extras/` and are no longer installed by default.
 
 ### Fixed
 

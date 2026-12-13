@@ -1,6 +1,6 @@
 /**
  * Parent-session model switch for interactive Buck commands.
- * `/buck-loop` is not in this table; `choice` stays loop-only.
+ * `choice` and `present` remain unwired historical stage keys with no pinned skill.
  */
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import type { ThinkingLevel } from "@mariozechner/pi-agent-core";
@@ -22,7 +22,7 @@ import { executeWorkflowState, resolveTrustedContext } from "../skills/_shared/s
 export const CONVERSATION_TAIL_MESSAGES = 8;
 export const CONVERSATION_TAIL_CHARS = 12_000;
 
-/** Pinned skill → stage map. `choice` is absent on purpose. */
+/** Pinned skill → stage map. `choice` and `present` are absent on purpose. */
 export const INTERACTIVE_STAGE_BY_SKILL: Readonly<Record<string, BuckStageKey>> = {
   "b-brainstorm": "brainstorm-plan",
   "b-plan": "brainstorm-plan",
@@ -40,8 +40,6 @@ export const INTERACTIVE_STAGE_BY_SKILL: Readonly<Record<string, BuckStageKey>> 
   "b-grill": "grill",
   "b-grill-me": "grill",
   "b-grill-auto": "grill",
-  "b-grill-with-docs": "grill",
-  "b-present": "present",
 };
 
 const SKILL_PREFIXES: readonly (readonly [string, BuckStageKey])[] = Object.entries(
@@ -156,6 +154,16 @@ export async function selectInteractiveModel(request: InteractiveSelectRequest):
   return { ok: true, id: pick.id, thinking: pick.thinking };
 }
 
+function routedSkill(text: string): { skill: string; stage: BuckStageKey } | undefined {
+  // OMP RPC can emit input before dispatching the slash handler. The
+  // deterministic checkpoint handlers own their model calls.
+  if (/^\/b-(?:commit|save)(?:\s|$)/.test(text)) return;
+  const skill = text.match(SKILL_PREFIX)?.[1];
+  if (!skill) return;
+  const stage = INTERACTIVE_STAGE_BY_SKILL[skill];
+  if (stage) return { skill, stage };
+}
+
 export function wireInteractiveModelSwitch(pi: ExtensionAPI, deps: InteractiveSwitchDeps = {}): void {
   const select = deps.select ?? selectInteractiveModel;
   const now = deps.now ?? Date.now;
@@ -172,15 +180,13 @@ export function wireInteractiveModelSwitch(pi: ExtensionAPI, deps: InteractiveSw
 
   pi.on("input", async (event, ctx) => {
     const text = event.text?.trim() ?? "";
-    const skill = text.match(SKILL_PREFIX)?.[1];
-    const stage = skill ? INTERACTIVE_STAGE_BY_SKILL[skill] : undefined;
-    if (!skill || !stage) return { action: "continue" as const };
+    const route = routedSkill(text);
+    if (!route) return { action: "continue" as const };
     return handleMappedInput({
       pi,
       host: ctx as SwitchHost,
       cwd: cwd || (ctx as SwitchHost).cwd || "",
-      stage,
-      skill,
+      ...route,
       text,
       select,
       now,

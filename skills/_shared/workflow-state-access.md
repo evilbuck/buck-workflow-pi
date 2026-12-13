@@ -28,14 +28,14 @@ Repo-files immutable manifests and revision blobs live under the machine identit
 
 The standalone CLI is an operator/portable-agent executable. Ordinary lifecycle/correction/receipt operations use save permissions; explicit cross-scope inspection, recovery and publication administration use admin permissions. Token-only reads derive their subject from the token.
 
-Nested Buck stages have native workflow_state, checkout-confined file tools, and Linux `workflow_exec` isolation. Host bash is not available. File tools resolve symlinks and refuse paths outside the checkout, including machine storage, identity, configuration, and credentials. Bubblewrap is required; absence or isolation failure fails closed. Execution sees the checkout and runtime dependencies but not machine storage/configuration, host credentials or network. Git metadata is read-only except for the commit checkpoint stage; the supervisor stages the declared checkpoint. Use native artifact operations inside nested stages, not the operator CLI. No caller-editable role/environment flag authorizes host storage access.
+The checkout-confined file helpers and Linux `workflow_exec` are library modules, not a sandbox for `/b-full-orchestration` subagents or interactive stages. No live command wires `workflow_exec`. A caller that explicitly uses it must have Bubblewrap; missing or failed isolation refuses execution. The sandbox exposes only the checkout and runtime dependencies, without host storage, configuration, credentials, or network. The file helpers resolve symlinks and refuse paths outside the checkout. No caller-editable role or environment flag authorizes host storage access.
 
 ## Checkpoint publication and recovery
 
 Set the project's full `integration_ref` in machine configuration to enable
 publication. There is no implicit integration branch and no automatic fetch.
-The loop seals the exact current branch snapshot before invoking its commit
-stage, retains the seal ID in its durable commit checkpoint, and binds the seal
+A checkpoint publisher seals the exact current branch snapshot before committing,
+retains the seal ID in its durable checkpoint, and binds the seal
 only after Git verifies the resulting commit. Failed binding leaves the seal
 private and recoverable. Binding freezes a resolved commit OID descended from
 the sealed source; creation HEAD alone never authorizes publication.

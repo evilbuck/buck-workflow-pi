@@ -44,14 +44,14 @@ describe("remaining durable consumers", () => {
   it("keeps mutable resume pointers private to each worktree run", async () => {
     const store = await opened();
     await commitConsumerBatch(store, scope("wt-1", "run-1"), [
-      { kind: "checkpoint", subjectId: "loop", logicalName: "workflow/buck-loop.json", bytes: new TextEncoder().encode("{\"state\":\"building\"}") },
+      { kind: "checkpoint", subjectId: "loop", logicalName: "workflow/loop-state.json", bytes: new TextEncoder().encode("{\"state\":\"building\"}") },
     ], { attemptId: "left", status: "attempted" });
     await commitConsumerBatch(store, scope("wt-2", "run-2"), [
-      { kind: "checkpoint", subjectId: "loop", logicalName: "workflow/buck-loop.json", bytes: new TextEncoder().encode("{\"state\":\"saving\"}") },
+      { kind: "checkpoint", subjectId: "loop", logicalName: "workflow/loop-state.json", bytes: new TextEncoder().encode("{\"state\":\"saving\"}") },
     ], { attemptId: "right", status: "attempted" });
-    const left = await readConsumer(store, scope("wt-1", "run-1"), "checkpoint", "loop", "workflow/buck-loop.json");
-    const right = await readConsumer(store, scope("wt-2", "run-2"), "checkpoint", "loop", "workflow/buck-loop.json");
-    const crossed = await readConsumer(store, scope("wt-1", "run-2"), "checkpoint", "loop", "workflow/buck-loop.json");
+    const left = await readConsumer(store, scope("wt-1", "run-1"), "checkpoint", "loop", "workflow/loop-state.json");
+    const right = await readConsumer(store, scope("wt-2", "run-2"), "checkpoint", "loop", "workflow/loop-state.json");
+    const crossed = await readConsumer(store, scope("wt-1", "run-2"), "checkpoint", "loop", "workflow/loop-state.json");
     expect(new TextDecoder().decode(left!.bytes)).toContain("building");
     expect(new TextDecoder().decode(right!.bytes)).toContain("saving");
     expect(crossed).toBeNull();

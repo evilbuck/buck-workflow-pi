@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runApply } from "./save-apply.js";
-import { prepareSaveAttempt, saveSqlFacts } from "../../../extensions/buck-loop/sql-save.js";
+import { prepareSaveAttempt, saveSqlFacts } from "../../../extensions/sql-save.js";
 import { commitConsumerBatch, consumerKey } from "../../../skills/_shared/storage/consumers.js";
 import { withConfiguredStore } from "../../../skills/_shared/scripts/workflow-state.js";
 

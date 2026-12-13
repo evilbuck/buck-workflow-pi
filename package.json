@@ -8,6 +8,7 @@
   "type": "module",
   "files": [
     "skills",
+    "extras",
     "plugins/buck-workflow/skills/b-build-hard",
     "plugins/buck-workflow/skills/b-commit",
     "prompts",

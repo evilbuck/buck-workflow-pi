@@ -15,8 +15,8 @@ import {
 import { contextPathOf, readSaveSources } from "./save-preflight.js";
 import { classifyContextPath, consumerKey, type ConsumerScope } from "../../_shared/storage/consumers.js";
 import type { ArtifactKey, ArtifactRevision, StorageStore } from "../../_shared/storage/contract.js";
-import type { SaveAttempt, SaveStoreDeps } from "../../../extensions/buck-loop/sql-save.js";
-type SqlSaveModule = typeof import("../../../extensions/buck-loop/sql-save.js");
+import type { SaveAttempt, SaveStoreDeps } from "../../../extensions/sql-save.js";
+type SqlSaveModule = typeof import("../../../extensions/sql-save.js");
 import { randomUUID } from "node:crypto";
 import { revisionHash } from "../../_shared/storage/adapter-utils.js";
 declare const Bun: { stdin: { text(): Promise<string> } };
@@ -25,11 +25,11 @@ type Applied = { path: string; action: "created" | "updated" | "moved" | "skippe
 type Report = { applied: Applied[]; staged_inferred: unknown[]; errors: string[]; error?: string; lifecycle?: SubjectLifecycleResult; run_id?: string };
 type AnyRecord = Record<string, any>;
 
-/** Relative specifier from this script to `extensions/buck-loop/sql-save.ts`, or null. */
+/** Relative specifier from this script to `extensions/sql-save.ts`, or null. */
 export function sqlSaveSpecifierFrom(scriptDir: string): string | null {
   let dir = scriptDir;
   for (;;) {
-    const candidate = join(dir, "extensions", "buck-loop", "sql-save.ts");
+    const candidate = join(dir, "extensions", "sql-save.ts");
     if (fileExistsSync(candidate)) {
       let rel = relative(scriptDir, candidate);
       if (!rel.startsWith(".")) rel = `./${rel}`;
@@ -41,7 +41,7 @@ export function sqlSaveSpecifierFrom(scriptDir: string): string | null {
   }
 }
 
-const SQL_SAVE_MISSING = "save-apply requires extensions/buck-loop/sql-save.ts in the Buck repository checkout. The Codex plugin does not vendor Pi/OMP extensions; run this script from a checkout that contains them.";
+const SQL_SAVE_MISSING = "save-apply requires extensions/sql-save.ts in the Buck repository checkout. The Codex plugin does not vendor Pi/OMP extensions; run this script from a checkout that contains them.";
 
 let sqlSaveModule: SqlSaveModule | undefined;
 

@@ -64,8 +64,8 @@ other.
 Spawn the standards pass as a parallel sub-agent (OMP: the `task` tool) seeded
 with:
 
-- the `code-review-universal` guides relevant to the diff's languages
-  (`skills/code-review-universal/`) — for a docs-only diff or one with no
+- the stack guides relevant to the diff's languages
+  (`skills/code-review/references/`, indexed in `universal.md`) — for a docs-only diff or one with no
   matching language guide, seed with the general
   `code-review-best-practices.md` and `code-quality-universal.md` guides
   instead, and
@@ -92,7 +92,7 @@ finding and verdict input.
 
 Harnesses without background sub-agent dispatch run the standards pass as a
 **second, explicitly-scoped sequential pass** after the spec-axis pass, with
-the same seeding (relevant `code-review-universal` guides + diff-scoped
+the same seeding (relevant `code-review` stack guides + diff-scoped
 `code-smells` subset) and the same no-reranking, per-axis output shape. The
 fallback changes concurrency, never the contract.
 
@@ -289,7 +289,7 @@ Follow these links for full context:
 - Read spec's `plans:` array → verify coverage
 
 ## Behavior Rules
-Before reviewing, do not call `sql_memory` or construct SQL. The Buck-loop supervisor already ran project recall and included it in the supervisor directive. Use the directive and the phase file. If the directive says recall failed, that is not an empty result.
+Before reviewing, do not call `sql_memory` or construct SQL. Project recall has already run in the supervising session and its results were included in the directive. Use the directive and the phase file. If the directive says recall failed, that is not an empty result.
 
 - Stay read-only except for the review and iterate records described below. When given an interrupted repair revision, record the current disposition and evidence for each of its findings.
 - Prioritize correctness over style.

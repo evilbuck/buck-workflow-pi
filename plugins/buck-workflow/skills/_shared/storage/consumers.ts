@@ -250,7 +250,7 @@ export async function retainPresentationPackage(packageDir: string, options: Pre
     subjectId: slug,
     logicalName: `presentations/${slug}/${file.relative}`,
     bytes: file.bytes,
-    source: "b-present",
+    source: "presentations",
   }));
   const attemptRun = createRunId();
   const commit = async (store: StorageStore, context: { projectId: string; branchId: string; worktreeId?: string }): Promise<readonly string[]> => {

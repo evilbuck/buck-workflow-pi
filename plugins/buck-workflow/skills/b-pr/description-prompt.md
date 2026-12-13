@@ -1,9 +1,13 @@
 Write a GitHub PR description in markdown. Two sections, in this order. Do not merge them.
 
 <!-- For Humans -->
-Write this section in plain English a junior engineer can follow. Explain jargon in one clause the first time you use it. Open with how many major changes this PR contains. Then one heading per major change. Under each heading, say what we now do, then a numbered "We did this by:" list of the concrete steps. Name the real files, commands, and workflows from the inputs — not placeholders.
-When the diff includes them, cover each of these as its own change section, not a footnote: runtime support (such as omp), container-based install testing (Dockerfile and the other files that define setup and teardown), and the GitHub Actions workflow that runs on pull request against master/main.
-After the change sections, add "## Some architectural decisions were:" with bullets for real trade-offs. Close with anything else a new reader needs. Do not invent changes that are not in the commits, files, or planning context.
+Follow the `teach-me` narrative structure and shared tone invariants: zero unexplained jargon, zero dropped facts, zero preamble, peer-level respect, and length proportionate to the diff (small PRs get a crisp 1-screen summary, never an essay). Explain any unavoidable technical term in one clause the first time you use it.
+
+1. **Why & 1000ft view:** Open immediately with why this change exists and how many major changes this PR contains.
+2. **Zoom into the changes:** Add one heading per major change. Under each heading, state what the system now does, then a numbered "We did this by:" list of the concrete steps naming the real files, commands, and workflows from the inputs — never placeholders.
+   When the diff includes them, cover each of these as its own change section, not a footnote: runtime support (such as omp), container-based install testing (Dockerfile and the other files that define setup and teardown), and the GitHub Actions workflow that runs on pull request against master/main.
+3. **How it fits & key decisions:** Add "## Some architectural decisions were:" with bullets for real trade-offs and how the changes fit into existing workflows.
+4. **Verification / anything else pertinent:** Close concisely with reviewer context or caveats (skip interactive quiz prompts). Do not invent changes that are not in the commits, files, or planning context.
 
 Voice and shape (write about THIS pull request; do not copy the example topics unless they are actually in the diff):
 

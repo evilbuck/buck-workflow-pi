@@ -1,1 +1,0 @@
-../prompts/b-kamal-release.md

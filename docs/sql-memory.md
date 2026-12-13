@@ -5,7 +5,7 @@ supervisor save use native `workflow_state` or
 `bun skills/_shared/scripts/workflow-state-cli.ts`. See
 [ADR 0004](adr/0004-workflow-state-trusted-access.md).
 
-`SQL_MEMORY_URL` is the `/buck-loop` save-mode gate. Set means the loop requires
+`SQL_MEMORY_URL` is the SQL save-mode gate. Set means a save stage requires
 a verified store receipt. Unset means file-mode save. The supervisor save path
 does not open that variable as a pool, and it does not select the adapter.
 PostgreSQL selection uses machine config `connection_env`. Administration is
@@ -115,23 +115,23 @@ configured workflow adapter; it does not adopt `SQL_MEMORY_URL` as a URL.
 
 ## Operating rules
 
-- **Loop save-mode gate:** `SQL_MEMORY_URL` set makes `/buck-loop` require a verified store receipt. It does not select storage. PostgreSQL connections use the configured `connection_env`; turn-memory capture also uses the configured adapter.
+- **Save-mode gate:** `SQL_MEMORY_URL` set makes a SQL save require a verified store receipt. It does not select storage. PostgreSQL connections use the configured `connection_env`; turn-memory capture also uses the configured adapter.
 - **Removed registration:** `extensions/sql-memory/` `wire()` does not register `sql_memory`. Set does not mean the tool exists.
 - **Schema changes:** not a model operation. PostgreSQL administration is `bun skills/_shared/scripts/workflow-state-cli.ts migrate`. Do not apply migrations through a chat-model SQL tool.
 - **Immutability is enforced, not conventional (Q6/Q7).** The trigger rejects updates to `body`, `context`, `author`, `project`, `branch_name`, `commit_sha`, `created_at`, `valid_at`. The trigger's immutable set is exactly those 8 columns. The transition columns you write are `invalid_at` and `superseded_by` (plus `value_score` for scoring). `id`, `category`, and `seq` are technically writable — not in the trigger's rejected set — but treat them as immutable by convention. `memory_embeddings` rows are immutable; insert a replacement.
-- **Removed direct-tool writes:** the unregistered tool allowed `UPDATE users SET skill_weight` and `memory_ranks` inserts through `sql` mode. That path is gone. Buck-loop children never receive it.
+- **Removed direct-tool writes:** the unregistered tool allowed `UPDATE users SET skill_weight` and `memory_ranks` inserts through `sql` mode. That path is gone, and no model-facing tool exposes it.
 - **Identity:** author = `git config user.email` (Q15). Single-user for now; alias normalization out of scope. Project = git origin URL, absolute git common dir as fallback (Q16). Provenance = branch name + commit SHA together, or both NULL for global (Q20).
 - **Removed visibility policy:** the old tool treated branch as provenance only and recalled every branch immediately. `workflow_state` `search` and `list` do not. Ordinary retrieval is the current-branch overlay plus the published baseline.
 
-### Buck-loop child policy
+### Caller roles
 
-Restricted `/buck-loop` stages receive native `workflow_state` with a baked role. They do not receive `sql_memory`. Read-oriented stages cannot write, correct, transition, or inspect. The save stage can write, correct, and record receipts. No child stage receives `inspect`, `recover`, `publication-view`, `map-checkpoint`, `revoke-mapping`, `resolve-publication`, or `migrate`.
+`workflow_state` binds each caller to one role chosen by whatever wiring exposes it. No model-facing registration exposes `sql_memory`. The `read` and `write` roles cannot correct, transition, or record receipts; the `save` role can write, correct, transition, and record receipts. Only the direct `admin` role receives `inspect`, `recover`, `publication-view`, `map-checkpoint`, `revoke-mapping`, or `resolve-publication`; `migrate` is never a role operation.
 
-A rows receipt lists revision ids returned by successful `workflow_state` writes or corrections. A no-fact receipt uses `ids: []` only when the attempt has no reusable fact, after a connectivity probe. Do not issue a separate memory SELECT to invent receipt ids. `SQL_MEMORY_URL` must be set for the loop to require that receipt; the supervisor does not open it as a database pool.
+A rows receipt lists revision ids returned by successful `workflow_state` writes or corrections. A no-fact receipt uses `ids: []` only when the attempt has no reusable fact, after a connectivity probe. Do not issue a separate memory SELECT to invent receipt ids. `SQL_MEMORY_URL` must be set for a save to require that receipt; the save scripts do not open it as a database pool.
 
 If no completed receipt verifies, an unresolved save failure blocks the save. A verified receipt remains authoritative despite late teardown noise. Resume compares the projected attempt with the receipt; an unrelated later save cannot authorize the earlier transition.
 
-Outside a configured OMP loop, portable save and recall use native `workflow_state` or the shared CLI against the configured adapter. No callable memory tool or backend selection is inferred from `SQL_MEMORY_URL`, and failure never authorizes another canonical store.
+Portable save and recall use native `workflow_state` or the shared CLI against the configured adapter. No callable memory tool or backend selection is inferred from `SQL_MEMORY_URL`, and failure never authorizes another canonical store.
 
 ## TUI notices
 
@@ -139,7 +139,7 @@ Outside a configured OMP loop, portable save and recall use native `workflow_sta
 
 Categories use the same redaction and whitespace normalization as body synopses before truncation. Save-open connectivity probes also emit through the supervisor's existing activity sink.
 
-The same notice appears in Buck-loop activity for child tools and supervisor saves/readback when an activity sink is available; library calls without a sink remain silent. Transaction write notices are emitted only after commit. Recall, write, denial, and failure notices are capped at 50 characters to fit the 64-column activity line. Denial and failure reasons, including child pool-shutdown failures, use the same redaction filter.
+The same notice appears in extension activity for child tools and supervisor saves/readback when an activity sink is available; library calls without a sink remain silent. Transaction write notices are emitted only after commit. Recall, write, denial, and failure notices are capped at 50 characters to fit the 64-column activity line. Denial and failure reasons, including child pool-shutdown failures, use the same redaction filter.
 
 ## Identity keys
 

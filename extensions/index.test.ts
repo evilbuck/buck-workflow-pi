@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
+import wireOmp from "./index.js";
+import wirePi from "./pi-entry.js";
 import { BUCK_STAGE_KEYS } from "./omp-models.js";
 import {
   CONVERSATION_TAIL_CHARS,
@@ -65,12 +67,25 @@ async function emit(handlers: Map<string, Function[]>, event: string, payload: u
   return result;
 }
 
+describe.each([["OMP", wireOmp], ["Pi", wirePi]] as const)("%s runtime entry", (_host, wire) => {
+  it("exposes one deterministic command per checkpoint or PR verb", () => {
+    const registerCommand = vi.fn();
+    const { api } = fakeApi();
+    Object.assign(api, { registerCommand, registerTool: vi.fn() });
+    wire(api);
+    const names = registerCommand.mock.calls.map(([name]) => String(name));
+    expect(names.filter((name) => /^b-(commit|pr|save)(-|$)/.test(name)).sort()).toEqual([
+      "b-commit", "b-pr", "b-save",
+    ]);
+  });
+});
+
 describe("interactive stage table", () => {
-  it("covers every pinned stage except loop-only choice", () => {
+  it("covers every pinned stage except unwired choice and retired present", () => {
     const stages = new Set(Object.values(INTERACTIVE_STAGE_BY_SKILL));
-    expect([...stages].sort()).toEqual(BUCK_STAGE_KEYS.filter((key) => key !== "choice").sort());
+    expect([...stages].sort()).toEqual(BUCK_STAGE_KEYS.filter((key) => key !== "choice" && key !== "present").sort());
     expect(INTERACTIVE_STAGE_BY_SKILL["b-build-hard"]).toBe("build");
-    expect(INTERACTIVE_STAGE_BY_SKILL["b-grill-with-docs"]).toBe("grill");
+    expect(INTERACTIVE_STAGE_BY_SKILL["b-grill-me"]).toBe("grill");
     expect("choice" in INTERACTIVE_STAGE_BY_SKILL).toBe(false);
     expect(INTERACTIVE_STAGE_BY_SKILL["b-save-improved"]).toBeUndefined();
   });
@@ -164,6 +179,22 @@ describe("interactive host adapter", () => {
     expect(setModel).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves runtime checkpoint commands alone without disabling skill stage routing", async () => {
+    const { api, handlers, setModel } = fakeApi();
+    const select = vi.fn(async (): Promise<InteractiveSelectResult> => ({
+      ok: true, id: "provider/picked", thinking: "high",
+    }));
+    wireInteractiveModelSwitch(api, { select });
+    const ctx = host(tempDir());
+    for (const text of ["/b-commit", "/b-save", "/b-commit --dry-run", "/b-save --dry-run"]) {
+      expect(await emit(handlers, "input", { text }, ctx)).toEqual({ action: "continue" });
+    }
+    expect(select).not.toHaveBeenCalled();
+    expect(setModel).not.toHaveBeenCalled();
+    expect(await emit(handlers, "input", { text: "/skill:b-save" }, ctx)).toEqual({ action: "continue" });
+    expect(select).toHaveBeenCalledWith(expect.objectContaining({ stage: "save" }));
+  });
+
   it("keeps the first snapshot across two mapped commands before agent_end", async () => {
     const { api, handlers, setModel } = fakeApi();
     wireInteractiveModelSwitch(api, {
@@ -253,7 +284,6 @@ describe("stageSkillFromSpawnKey", () => {
     expect(stageSkillFromSpawnKey("b-phase")).toEqual({ skill: "b-phase", stage: "phase" });
     expect(stageSkillFromSpawnKey("b-brainstorm")).toEqual({ skill: "b-brainstorm", stage: "brainstorm-plan" });
     expect(stageSkillFromSpawnKey("b-grill")).toEqual({ skill: "b-grill", stage: "grill" });
-    expect(stageSkillFromSpawnKey("b-present")).toEqual({ skill: "b-present", stage: "present" });
   });
 
   it("returns null for non-matching or unrecognized spawnKeys", () => {

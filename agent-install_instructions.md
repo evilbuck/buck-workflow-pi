@@ -56,17 +56,18 @@ invocations on agents that use skill loaders):
 | `/b-brainstorm` | Interview-style intake, capture initial thinking |
 | `/b-explore` | Map unfamiliar codebases, trace architecture |
 | `/b-research` | External/web research, source collection, evidence capture |
-| `/b-plan` | Create a bounded plan standalone or within the full workflow; detect missing companions |
+| `/b-plan` | Create or revise a bounded implementation plan |
 | `/b-build` | Standard implementation — smallest safe code change |
 | `/b-build-hard` | Complex/ambiguous/higher-risk implementation |
 | `/b-iterate` | Quick follow-up fixes, polish, review-loop edits |
 | `/b-review` | Review implementation for correctness and regressions |
 | `/b-save` | Record session history to `.context/memory/` |
-| `/b-present` | Generate async-readable presentation package |
 | `/b-phase` | Break a plan into sequential phases |
 | `/b-grill-me` | Stress-test a plan through structured interviewing |
 | `/git-commit` | Conventional Commits message + commit |
-| `/skill:fix-pr` | Validate PR review comments; fix+push until settled, or `--issues-only` (**skill-only** — no slash wrapper) |
+| `/skill:fix-pr` | Fix PR feedback, file with `--issues-only`, or retain a grouped plan with `--plan-only` (**skill-only**) |
+| `/b-backlog` | Track local work with `--local`, or hand off to a tracker with `--issue` |
+| `/skill:code-review --mode=<name>` | Portable `universal`, `adversarial`, or `release` review; the wired `/code-review` is the local iteration loop |
 
 The skills themselves live in `skills/<name>/SKILL.md` of this repo and are
 agent-neutral. Skill-only entries (no `prompts/` + `commands/` pair) are

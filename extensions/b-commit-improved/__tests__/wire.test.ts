@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { fallbackDraft, hasCommitPlaceholders, wire } from "../index.js";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 
-// Minimal mock: only the ExtensionAPI surface b-commit-improved touches (registerCommand).
+// Minimal mock: only the ExtensionAPI surface the command touches (registerCommand).
 function createMockApi(): { api: ExtensionAPI; commands: Map<string, Record<string, unknown>> } {
   const commands = new Map<string, Record<string, unknown>>();
   const api = {
@@ -19,12 +19,12 @@ function createMockApi(): { api: ExtensionAPI; commands: Map<string, Record<stri
   return { api, commands };
 }
 
-describe("b-commit-improved wire", () => {
-  it("registers the b-commit-improved command with a handler and description", () => {
+describe("b-commit wire", () => {
+  it("registers the b-commit command with a handler and description", () => {
     const { api, commands } = createMockApi();
     wire(api);
-    expect(commands.has("b-commit-improved")).toBe(true);
-    const cmd = commands.get("b-commit-improved") as { handler: Function; description?: string };
+    expect(commands.has("b-commit")).toBe(true);
+    const cmd = commands.get("b-commit") as { handler: Function; description?: string };
     expect(typeof cmd.handler).toBe("function");
     expect(cmd.description).toBeTruthy();
   });
@@ -32,7 +32,7 @@ describe("b-commit-improved wire", () => {
   it("completes the known flags", () => {
     const { api, commands } = createMockApi();
     wire(api);
-    const cmd = commands.get("b-commit-improved") as {
+    const cmd = commands.get("b-commit") as {
       getArgumentCompletions?: (prefix: string) => Array<{ value: string }>;
     };
     expect(cmd.getArgumentCompletions).toBeTypeOf("function");
@@ -45,7 +45,7 @@ describe("b-commit-improved wire", () => {
   it("parseArgs-style behaviour: handler is async and accepts an args string", async () => {
     const { api, commands } = createMockApi();
     wire(api);
-    const cmd = commands.get("b-commit-improved") as { handler: Function };
+    const cmd = commands.get("b-commit") as { handler: Function };
     // Returned handler is async — the return is a Promise even when preflight
     // short-circuits on a missing repo.
     const result = cmd.handler("--dry-run", { cwd: "/nonexistent", ui: { notify: () => {} } });
@@ -54,13 +54,13 @@ describe("b-commit-improved wire", () => {
   });
 });
 
-describe("b-commit-improved progress", () => {
+describe("b-commit progress", () => {
   it("emits a preflight status line before the bun child result is used", async () => {
     const dir = makeRepo();
     try {
       const { api, commands } = createMockApi();
       wire(api);
-      const cmd = commands.get("b-commit-improved") as { handler: (args: string, ctx: unknown) => Promise<void> };
+      const cmd = commands.get("b-commit") as { handler: (args: string, ctx: unknown) => Promise<void> };
       const calls: string[] = [];
       await cmd.handler("", { cwd: dir, ui: { notify: (m: string) => calls.push(m) } });
       expect(calls.some((m) => /Nothing staged/i.test(m))).toBe(true);
@@ -97,6 +97,38 @@ function makeProtectedRepo(): string {
   return makeRepo("main");
 }
 
+describe("b-commit protected-branch override", () => {
+  it.each([
+    ["force --dry-run", true],
+    ["--dry-run force", true],
+    ["--force --dry-run explain the change", true],
+    ["--dry-run --model force", false],
+    ["--dry-run force the update", false],
+    ["--dry-run explain the force flag", false],
+  ])("interprets %s without committing", async (args, allowed) => {
+    const dir = makeProtectedRepo();
+    try {
+      const git = (...argv: string[]) => execFileSync("git", argv, { cwd: dir, encoding: "utf8" });
+      const head = git("rev-parse", "HEAD");
+      writeFileSync(join(dir, "README.md"), "# changed\n");
+      git("add", "README.md");
+      mkdirSync(join(dir, ".context"));
+      const draft = join(dir, ".context", "draft-commit.md");
+      writeFileSync(draft, "## Title\n\nfix: preview protected branch\n\n## Body\n\nPreview only.\n");
+      const { api, commands } = createMockApi();
+      wire(api);
+      const cmd = commands.get("b-commit") as { handler: (args: string, ctx: unknown) => Promise<void> };
+      const notes: string[] = [];
+      await cmd.handler(args, { cwd: dir, ui: { notify: (m: string) => notes.push(m) } });
+      expect(notes.join("\n")).toContain(allowed ? "fix: preview protected branch" : "Protected branch 'main'");
+      expect(git("rev-parse", "HEAD")).toBe(head);
+      expect(existsSync(draft)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 const SCRIPT = join(
   process.cwd(),
   "skills",
@@ -123,7 +155,7 @@ function runScript(args: string[], cwd: string): { code: number; json: Record<st
   }
 }
 
-describe("b-commit-improved deterministic plumbing", () => {
+describe("b-commit deterministic plumbing", () => {
   it("exits 3 with `nothing staged` when the index is clean", () => {
     const dir = makeRepo();
     try {
@@ -317,7 +349,7 @@ describe("hasCommitPlaceholders", () => {
   });
 });
 
-describe("b-commit-improved refuses placeholder drafts", () => {
+describe("b-commit refuses placeholder drafts", () => {
   it("does not commit a fallback draft whose title is still $TITLE", async () => {
     const dir = makeRepo();
     try {
@@ -329,7 +361,7 @@ describe("b-commit-improved refuses placeholder drafts", () => {
 
       const { api, commands } = createMockApi();
       wire(api);
-      const cmd = commands.get("b-commit-improved") as {
+      const cmd = commands.get("b-commit") as {
         handler: (args: string, ctx: unknown) => Promise<void>;
       };
       await cmd.handler("", { cwd: dir, ui: { notify: () => {} } });
@@ -355,7 +387,7 @@ describe("b-commit-improved refuses placeholder drafts", () => {
 
       const { api, commands } = createMockApi();
       wire(api);
-      const cmd = commands.get("b-commit-improved") as {
+      const cmd = commands.get("b-commit") as {
         handler: (args: string, ctx: unknown) => Promise<void>;
       };
       await cmd.handler("", { cwd: dir, ui: { notify: () => {} } });
@@ -381,7 +413,7 @@ describe("b-commit-improved refuses placeholder drafts", () => {
 
       const { api, commands } = createMockApi();
       wire(api);
-      const cmd = commands.get("b-commit-improved") as {
+      const cmd = commands.get("b-commit") as {
         handler: (args: string, ctx: unknown) => Promise<void>;
       };
       await cmd.handler("", { cwd: dir, ui: { notify: () => {} } });

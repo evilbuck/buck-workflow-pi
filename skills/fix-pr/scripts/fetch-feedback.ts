@@ -8,6 +8,8 @@
 import { spawn } from "node:child_process";
 import { accessSync, chmodSync, constants, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { githubEnvironment, requireGitHubConnector } from "../../_shared/connectors/github.js";
+import { ConnectorConfigError } from "../../_shared/scripts/config.js";
 
 const THREAD_QUERY =
   "query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor}nodes{id isResolved path line comments(first:100){pageInfo{hasNextPage endCursor}nodes{databaseId url body author{login} createdAt commit{oid}}}}}}}}";
@@ -70,6 +72,8 @@ type Item = {
   pathLine: string;
   author: string;
   claim: string;
+  rawBody?: string;
+  exactBodyDuplicateOf?: { source: string; id: string };
   submittedAt: string;
   threadId: string;
   threadResolved: boolean | null;
@@ -131,7 +135,7 @@ function runGh(args: string[], label: string): Promise<GhResult> {
   inflight++;
   ensureHeartbeat();
   return new Promise((resolve) => {
-    const child = spawn("gh", args, { env: process.env });
+    const child = spawn("gh", args, { env: githubEnvironment(), stdio: ["ignore", "pipe", "ignore"] });
     const chunks: Buffer[] = [];
     let size = 0;
     let settled = false;
@@ -237,6 +241,11 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 function strOrEmpty(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+function setCommentBody(item: Item, body: unknown): void {
+  item.rawBody = strOrEmpty(body);
+  item.claim = collapse(item.rawBody);
 }
 
 function collapse(body: unknown): string {
@@ -474,6 +483,8 @@ function emitItem(item: Item): Record<string, unknown> {
     mechanical: item.mechanical,
     seen: item.seen,
   };
+  if (item.rawBody !== undefined) out.rawBody = item.rawBody;
+  if (item.exactBodyDuplicateOf) out.exactBodyDuplicateOf = item.exactBodyDuplicateOf;
   if (item.source === "ci") {
     out.logStatus = item.logStatus;
     out.signals = item.signals ?? [];
@@ -573,7 +584,7 @@ function appendFeedbackItems(
     item.url = strOrEmpty(review.html_url);
     item.commit = reviewCommit(review);
     item.author = loginOf(review.user);
-    item.claim = collapse(review.body);
+    setCommentBody(item, review.body);
     item.submittedAt = strOrEmpty(review.submitted_at);
     items.push(item);
   }
@@ -587,7 +598,7 @@ function appendFeedbackItems(
     item.line = inlineLine(comment);
     item.pathLine = pathLineOf(item.path, item.line);
     item.author = loginOf(comment.user);
-    item.claim = collapse(comment.body);
+    setCommentBody(item, comment.body);
     item.submittedAt = strOrEmpty(comment.created_at);
     attachThread(item, threads, joinedThreadIds);
     items.push(item);
@@ -598,7 +609,7 @@ function appendFeedbackItems(
     const item = blankItem("conversation", decimalId(comment.id));
     item.url = strOrEmpty(comment.html_url);
     item.author = loginOf(comment.user);
-    item.claim = collapse(comment.body);
+    setCommentBody(item, comment.body);
     item.submittedAt = strOrEmpty(comment.created_at);
     items.push(item);
   }
@@ -613,7 +624,7 @@ function appendFeedbackItems(
     item.line = thread.line;
     item.pathLine = pathLineOf(item.path, item.line);
     item.author = loginOf(first?.author);
-    item.claim = collapse(first?.body);
+    setCommentBody(item, first?.body);
     item.submittedAt = strOrEmpty(first?.createdAt);
     item.threadId = thread.id;
     item.threadResolved = thread.isResolved;
@@ -786,6 +797,20 @@ function classifyItems(items: Item[], seenIds: Set<string>): void {
   }
 }
 
+/** Private exact-body grouping for --plan-only; never deduplicate the compact claims. */
+function annotateOriginalDuplicates(items: Item[]): void {
+  const originals = new Map<string, Map<string, Item>>();
+  for (const item of items) {
+    if (item.rawBody === undefined || !item.claim.trim() || item.threadResolved || item.path.startsWith(".context/")) continue;
+    const location = JSON.stringify([item.author, item.path]);
+    let bodies = originals.get(location);
+    if (!bodies) originals.set(location, bodies = new Map());
+    const first = bodies.get(item.rawBody);
+    if (first) item.exactBodyDuplicateOf = { source: first.source, id: first.id };
+    else bodies.set(item.rawBody, item);
+  }
+}
+
 function countItems(items: Item[], pendingChecks: number) {
   const counts = {
     needs_judgment: 0,
@@ -811,6 +836,11 @@ function inventoryDir(): string {
 
 async function main(): Promise<void> {
   const { repo, owner, name, pr, seenFile } = parseArgs(process.argv.slice(2));
+  try {
+    requireGitHubConnector(process.cwd(), "code_host");
+  } catch (error) {
+    die(3, `error: ${error instanceof ConnectorConfigError ? error.message : "connector configuration unavailable"}`);
+  }
   const seenIds = loadSeenIds(seenFile);
   if (!commandExists("gh")) die(3, "error: gh not found");
   note(`starting ingest for ${repo}#${pr}`);
@@ -836,6 +866,7 @@ async function main(): Promise<void> {
 
   items.sort(compareItems);
   classifyItems(items, seenIds);
+  annotateOriginalDuplicates(items);
   const counts = countItems(items, checks.pending.length);
 
   const inventory = {
@@ -859,8 +890,7 @@ async function main(): Promise<void> {
   chmodSync(inventoryDirectory, 0o700);
   const inventoryPath = join(inventoryDirectory, "inventory.json");
   try {
-    writeFileSync(inventoryPath, JSON.stringify(inventory));
-    chmodSync(inventoryPath, 0o600);
+    writeFileSync(inventoryPath, JSON.stringify(inventory), { mode: 0o600, flag: "wx" });
   } catch {
     die(4, "error: pr metadata incomplete");
   }
@@ -887,7 +917,6 @@ async function main(): Promise<void> {
         pathLine: item.pathLine,
         mechanical: item.mechanical,
         seen: item.seen,
-        claim: item.claim.slice(0, 200),
       })),
   };
   stopHeartbeat();

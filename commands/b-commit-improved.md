@@ -1,1 +1,0 @@
-../prompts/b-commit-improved.md

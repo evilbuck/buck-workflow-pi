@@ -1,0 +1,88 @@
+{
+  "status": "completed",
+  "cycle": 2,
+  "runtimeFingerprint": "569d7245b5a40f52374be198bb022bfa2cb0fa490bf86a5c734ed7c72fa1fd54",
+  "bun": "1.4.5",
+  "focused": {
+    "passed": 288,
+    "skipped": 1,
+    "files": 19
+  },
+  "full": {
+    "vitest": 1715,
+    "skipped": 48,
+    "bundled": 62,
+    "bunNative": 102,
+    "sqlite": "pass"
+  },
+  "guardrails": {
+    "status": "pass",
+    "contract": "durable",
+    "contract_version": 2,
+    "runner_version": "1.0.0",
+    "enforcement": {
+      "unit_test_gate": "required",
+      "functional_test_gate": "disabled",
+      "lint_gate": "disabled",
+      "patch_gate": "advisory",
+      "global_ratchet": "required",
+      "complexity_gate": "required"
+    },
+    "diagnostics": [],
+    "tests": {
+      "unit_gate": "pass",
+      "unit_exit_code": 0,
+      "functional_gate": "skipped",
+      "functional_exit_code": null
+    },
+    "lint": {
+      "lint_gate": "skipped",
+      "mode": "skipped",
+      "files_linted": 0,
+      "exit_code": null
+    },
+    "coverage": {
+      "current": 85,
+      "baseline": 84,
+      "target": 90,
+      "patch": null,
+      "patch_threshold": 90,
+      "patch_gate": "advisory"
+    },
+    "complexity": {
+      "hotspots_remaining": 6,
+      "baseline_size": 6,
+      "new_violations": [],
+      "hard_ceiling_violations": [],
+      "complexity_gate": "pass"
+    },
+    "gates": {
+      "global_ratchet": "pass",
+      "unit_test_gate": "pass",
+      "functional_test_gate": "skipped",
+      "lint_gate": "skipped",
+      "patch_gate": "advisory",
+      "complexity_gate": "pass"
+    },
+    "ratchet_update": {
+      "baseline_coverage_rewrites": true,
+      "new_baseline_coverage": 85,
+      "complexity_inventory_rewrites": false,
+      "new_complexity_baseline_size": 6,
+      "complexity_baseline_file": null
+    }
+  },
+  "isolatedInstaller": {
+    "core": 309,
+    "extras": 11,
+    "storage": 22,
+    "packedClaudeLinks": 88,
+    "defaultDryExtras": 0,
+    "optInDryExtras": 11,
+    "dryWrites": 0,
+    "missingOptInRejected": true,
+    "missingShippedExtraRejected": true,
+    "rerunChangedLinks": 0
+  },
+  "tempEnvironment": "An EDQUOT on host /tmp was resolved by a process-local /tmp bind on the home filesystem; neither contract nor tests changed"
+}

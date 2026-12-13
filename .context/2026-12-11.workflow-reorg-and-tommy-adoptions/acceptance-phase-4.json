@@ -1,0 +1,25 @@
+{
+  "status": "completed",
+  "model": "typesafe/jev-1.14.0",
+  "threshold": 0.7,
+  "criteria": [
+    "skills/manifest.json classifies every directory under skills/ as composite, atomic, or supporting, with stage, uses edges, prompt/command surface, and required/optional connectors.",
+    "scripts/manifest.test.ts fails if any skill is unregistered, any uses edge points to a missing skill, any prompt/command points to a missing skill, or plugins/buck-workflow/ is out of sync.",
+    "scripts/install.ts supports an opt-in --extras flag that links extras/skills/ (and leaves extras/ excluded on default install); --verify passes.",
+    "bun run test and bun run guardrails:check pass."
+  ],
+  "evidence": [
+    "Manifest parity passed on final source: 48 core skill directories and two extra skills. Tests matched exact directory IDs and SKILL.md files, validated composite/atomic/supporting kinds, stage, 72 valid uses edges, has_prompt versus prompt mapping, and required/optional connector IDs.",
+    "Independently ran the actual scripts/manifest.test.ts six times with isolated scratch mutations; each invocation exited 1 on the targeted assertion: unregistered skills/undeclared-phase-4; unknown _shared.uses target missing-phase-4; bad portable prompt fallback typo/skills/b-build/SKILL.md; commands/b-build.md symlink redirected to b-plan; Codex required release.md removed; unexpected Codex stale-phase-4.md added. The identical unmutated phase tree passed scripts/manifest.test.ts within the 294 focused checks. These six red mutations directly exercise all four failure classes in the exact criterion.",
+    "Real CLI in isolated checkout HOME: default dry run listed zero extras; opt-in dry run listed 11 and wrote nothing. Default install linked 309 core entries; opt-in added eight skill links and three prompt links only. Default --verify and --verify --extras each returned 0 after matching installs. Two re-runs changed no links. Packed CLI installed both extras and prompt and verified all 88 Claude links; missing opt-in sources and targets were rejected.",
+    "Final bun run test exited 0: 1721 main Vitest, 62 bundled Vitest, 102 Bun-native, and SQLite smoke passed. Final bun run guardrails:check exited 0 with required unit/global ratchet/complexity gates passed, 85.0% versus 84.0% unchanged coverage baseline. Bun 1.4.5 throughout."
+  ],
+  "scores": {
+    "criterion_1": 0.92,
+    "criterion_2": 0.83,
+    "criterion_3": 0.96,
+    "criterion_4": 0.98
+  },
+  "finalReview": "5628f642-4d13-4eca-9146-a6992f94bed7",
+  "fingerprint": "3b3c36625b40822ed88887f19ba9bda08f7c012d7d07997c8648f8a66372a5a9"
+}
