@@ -4,13 +4,18 @@
 
 | Concept | Pi | Oh My Pi |
 |---------|----|-----------|
-| Config file | `~/.pi/agent/settings.json` | `~/.omp/agent/config.yml` |
+| Config file | `$PI_CODING_AGENT_DIR/settings.json` *(default `~/.pi/agent/settings.json`, or profile dir like `~/.pi/profiles/<name>/settings.json`)* | `~/.omp/agent/config.yml` *(or `~/.omp/accounts/<account>/config.yml`)* |
 | Config key | `packages: [...]` | `extensions: [...]` |
 | Unit of install | Package | Plugin |
-| Install command | `pi install` | `omp install` |
+| Install command | `pi install <source>` | `omp plugin install <target>` |
+| Install state files (user / `-l` project) | `$PI_CODING_AGENT_DIR/settings.json` / `.pi/settings.json` | `~/.omp/plugins/{package.json,omp-plugins.lock.json,installed_plugins.json}` / `.omp/plugins/` |
+| Package manifest inside repo | `package.json` → `"pi"` block | `package.json` → `"omp"` block *(falls back to `"pi"`)* |
 | Managed by chezmoi | `dot_pi/agent/settings.local.jsonc` | `dot_omp/private_agent/config.local.yml` |
 
-**Packages (Pi) and plugins (OMP) are the same concept.** OMP's `extensions` list can load Pi packages directly — it's a superset of the Pi package resolution logic.
+**Packages (Pi) and plugins (OMP) are the same concept, with separate install state and one shared package manifest:**
+- **Install state is isolated.** `pi install` only writes to Pi's `settings.json` (`"packages"`). `omp plugin install` only writes to `~/.omp/plugins/` (or `.omp/plugins/` with `-l`). Neither harness reads or modifies the other's install files.
+- **The package manifest is shared (`package.json`).** Both harnesses read the package's single root `package.json` using their own top-level key (`"pi"` vs `"omp"`), while sharing `"dependencies"` and `"peerDependencies"`. Host-provided packages (`@sinclair/typebox`, `@mariozechner/pi-coding-agent`, `@oh-my-pi/pi-coding-agent`) must be declared in `peerDependencies` (`"*"` for Pi host packages like `@sinclair/typebox`), not `dependencies`, or Pi reports an extension warning.
+- OMP's `extensions` list in `config.yml` can also load Pi packages directly by path — it's a superset of the Pi package resolution logic.
 
 ## How Pi Loads Packages
 
@@ -217,6 +222,14 @@ Auto-discovery supplements the explicit `omp` manifest arrays. This package decl
 Pi requires explicit filter objects because its `packages` config supports `+`/`-` filtering.
 
 > The lists above are an **excerpted example**, not the current inventory — the package ships 60+ skills and 40 prompts. List only what you actually want loaded, or drop the filter keys to load everything.
+>
+> **Silencing the `_shared` skill warning in Pi:** `skills/_shared/SKILL.md` is an OMP-only registration shim for `skill://_shared/<file>.md` URLs (Pi has no `skill://` protocol, and warns on the leading underscore under the Agent Skills spec). To load everything except `_shared` in Pi without affecting OMP, use:
+> ```json
+> {
+>   "source": "../../projects/development_tools/buck-workflow-pi",
+>   "skills": ["-skills/_shared/SKILL.md"]
+> }
+> ```
 
 ### OMP (`~/.omp/agent/config.yml`)
 

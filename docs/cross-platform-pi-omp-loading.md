@@ -53,6 +53,9 @@ my-package/
 
 Rules of thumb:
 
+- Both runtimes read the **same root `package.json`** inside the package (there is no separate Pi-only manifest file). They split only on the top-level `"pi"` vs `"omp"` blocks, and can point at distinct entry points when needed (this repo uses `./extensions/pi-entry.ts` for Pi and `./extensions/index.ts` for OMP).
+- Both share top-level `"dependencies"` and `"peerDependencies"`. Declare host-provided packages (`@sinclair/typebox`, `@mariozechner/pi-coding-agent`, `@oh-my-pi/pi-coding-agent`) in `peerDependencies` (`"*"` for Pi host packages like `@sinclair/typebox`), not `dependencies`, so Pi does not warn about duplicate runtime modules.
+- **Install records live in separate files:** `pi install` records packages in `$PI_CODING_AGENT_DIR/settings.json` (or `.pi/settings.json` with `-l`), while `omp plugin install` records plugins in `~/.omp/plugins/{package.json,omp-plugins.lock.json,installed_plugins.json}` (or `.omp/plugins/` with `-l`).
 - Pi declares `extensions`, `prompts`, and `skills`.
 - OMP declares `extensions`, `commands`, and `skills`. Keep these explicit
   arrays as the package's published registration contract even though OMP also

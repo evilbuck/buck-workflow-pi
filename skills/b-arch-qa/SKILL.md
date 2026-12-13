@@ -1,6 +1,14 @@
 ---
 name: b-arch-qa
-description: Run a live Q&A exploration session about architecture, codebase structure, or technology choices. At session start, asks the user where to keep the discussion doc (default: `.context/discussions/{subject}.md`; Obsidian vault and custom paths supported). Answers questions by searching the web and/or exploring the codebase and builds a durable discussion document as the session progresses. Read-only — does not edit application code; hands implementation off to `b-build`. Use when the user wants to understand how something works, compare approaches, or explore tradeoffs through back-and-forth conversation.
+description: >
+  Run a live Q&A exploration session about architecture, codebase structure, or
+  technology choices. At session start, asks the user where to keep the
+  discussion doc (default: `.context/discussions/{subject}.md`; Obsidian vault
+  and custom paths supported). Answers questions by searching the web and/or
+  exploring the codebase and builds a durable discussion document as the session
+  progresses. Read-only — does not edit application code; hands implementation
+  off to `b-build`. Use when the user wants to understand how something works,
+  compare approaches, or explore tradeoffs through back-and-forth conversation.
 ---
 
 # arch-qa: Architecture Q&A Exploration
