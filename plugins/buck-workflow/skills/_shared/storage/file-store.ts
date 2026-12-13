@@ -1,6 +1,6 @@
-import { assertEmptyOrReplay, emptySnapshot, quarantineMappedLegacy, revisionRow, rowRevision, rowKey, scopeSnapshot, validateSnapshot, type MigrationSnapshot } from "./migration.js";
+import { assertEmptyOrReplay, emptySnapshot, quarantineMappedLegacy, revisionRow, rowRevision, rowKey, scopeSnapshot, validateSnapshot, type MigrationInstallOptions, type MigrationSnapshot } from "./migration.js";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile, type FileHandle } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ArtifactKey, ArtifactQuery, ArtifactRevision, CheckpointSeal, LifecycleRecord, LifecycleTransition, RunReceipt, ScopedCorrection, StorageStore } from "./contract.js";
@@ -42,6 +42,59 @@ interface ProjectionStamp {
 
 const EMPTY: Manifest = { generation: 0, current: {}, revisions: {}, lifecycle: {}, lifecycleScope: {}, corrections: {}, receipts: {}, checkpoints: {} };
 
+/** Lock queues shared by every store instance over one root in this process; an entry is dropped as soon as it is idle. */
+const LOCK_LANES = new Map<string, { tail: Promise<void>; active: number }>();
+
+/** The minimal synchronous surface shared by `node:sqlite` DatabaseSync and `bun:sqlite` Database. */
+interface LockDatabase {
+  exec(sql: string): void;
+  close(): void;
+}
+
+type LockDatabaseConstructor = new (path: string) => LockDatabase;
+
+let lockDatabaseModule: Promise<LockDatabaseConstructor> | undefined;
+
+/**
+ * Resolves the crash-safe lock driver once. `node:sqlite` is preferred; `bun:sqlite` is imported through a
+ * non-literal specifier so the bundler and type-checker do not require it. Fails closed with a named error.
+ */
+function loadLockDatabase(): Promise<LockDatabaseConstructor> {
+  lockDatabaseModule ??= (async () => {
+    try {
+      const sqlite = await import("node:sqlite") as { DatabaseSync?: LockDatabaseConstructor };
+      if (typeof sqlite.DatabaseSync === "function") return sqlite.DatabaseSync;
+    } catch {
+      // Fall through to the Bun driver.
+    }
+    try {
+      const specifier = `bun${":sqlite"}`;
+      const sqlite = await import(specifier) as { Database?: LockDatabaseConstructor };
+      if (typeof sqlite.Database === "function") return sqlite.Database;
+    } catch {
+      // Both drivers unavailable: fail closed below.
+    }
+    throw new Error("file storage requires node:sqlite or bun:sqlite for a crash-safe lock");
+  })();
+  return lockDatabaseModule;
+}
+
+function lockBusy(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const errcode = "errcode" in error && typeof error.errcode === "number" ? error.errcode : undefined;
+  const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
+  return errcode === 5 || errcode === 6 || code === "SQLITE_BUSY" || code === "SQLITE_LOCKED";
+}
+
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // EPERM means the process exists but belongs to another user: treat it as live and fail closed.
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
 
 function correctionStorageKey(correction: ScopedCorrection): string {
   return `${correction.key.projectId}\0${correction.key.branchId ?? ""}\0${keyId(correction.key)}\0${correction.idempotencyKey}`;
@@ -76,8 +129,11 @@ export class FileStorageStore implements StorageStore {
   readonly #externalNamespace: boolean;
   readonly #subjectNamespace: boolean;
   readonly #migrationBranchId: string | undefined;
-  #lock: FileHandle | undefined;
-  #queue: Promise<void> = Promise.resolve();
+  #lockDb: LockDatabase | undefined;
+  #lockActive = false;
+  #legacyMigrated = false;
+  #operations = 0;
+  #closeRequested = false;
   #touched: string[] = [];
 
   constructor(options: FileStoreOptions) {
@@ -87,6 +143,32 @@ export class FileStorageStore implements StorageStore {
     this.#externalNamespace = options.externalNamespace ?? false;
     this.#subjectNamespace = options.subjectNamespace ?? false;
     this.#migrationBranchId = options.migrationBranchId;
+  }
+
+  /**
+   * Ends an active transaction and closes the lock connection. Idempotent, and deferred while an operation is
+   * in flight so a close cannot roll back a transaction mid-write or release the mutex under the writer.
+   */
+  close(): void {
+    if (this.#operations > 0) {
+      this.#closeRequested = true;
+      return;
+    }
+    this.#finishClose();
+  }
+
+  #finishClose(): void {
+    this.#closeRequested = false;
+    const database = this.#lockDb;
+    if (!database) return;
+    this.#lockDb = undefined;
+    if (this.#lockActive) {
+      this.#lockActive = false;
+      try { database.exec("ROLLBACK"); }
+      catch { /* the connection is closing; the kernel releases the transaction regardless */ }
+    }
+    try { database.close(); }
+    catch { /* idempotent teardown */ }
   }
 
   async read(key: ArtifactKey, revision?: string): Promise<ArtifactRevision | null> {
@@ -116,8 +198,9 @@ export class FileStorageStore implements StorageStore {
   async #readCurrent(key: ArtifactKey, id: string, revisionId: string, record: ManifestRecord, bytes: Uint8Array): Promise<ArtifactRevision> {
     const projection = await this.#readEditable(key);
     if (!projection || projection.equals(Buffer.from(bytes))) return this.#materialize(record, revisionId, bytes);
-    if (await this.#isUserEdit(id, revisionId, record.sha256, key)) return this.#storeDirectEdit(key, record, revisionId, projection);
-    if (await this.#ownsProjection(id, key)) await this.#projectRecord(record, bytes);
+    const stamp = await this.#loadStamp();
+    if (this.#isUserEdit(stamp, id, revisionId, record.sha256, key)) return this.#storeDirectEdit(key, record, revisionId, projection);
+    if (this.#ownsProjection(stamp, id, key)) await this.#projectRecord(record, bytes);
     return this.#materialize(record, revisionId, bytes);
   }
 
@@ -375,7 +458,8 @@ export class FileStorageStore implements StorageStore {
     return scopeSnapshot(snapshot);
   }
 
-  async installSnapshot(snapshot: MigrationSnapshot): Promise<void> {
+  async installSnapshot(snapshot: MigrationSnapshot, options?: MigrationInstallOptions): Promise<void> {
+    if (options?.merge) throw new Error("Merge install is not supported on this adapter");
     validateSnapshot(snapshot);
     await this.#locked(async () => {
       if (assertEmptyOrReplay(await this.#snapshot(await this.#load(), snapshot.projectId), snapshot)) return;
@@ -505,18 +589,19 @@ export class FileStorageStore implements StorageStore {
     const pending = join(this.#root, "projection.pending");
     const pendingNext = join(this.#root, ".projection.next");
     await writeFile(pendingNext, JSON.stringify({ generation: manifest.generation, ids: touched }), { mode: 0o600 });
+    // The transaction is the lock: a live holder cannot be displaced, so staging writes and renames need no identity re-check.
     await rename(pendingNext, pending);
     await rename(staging, join(this.#root, "manifest.json"));
     try {
-      await this.#projectIds(manifest, touched);
+      await this.#projectIds(manifest, touched, await this.#loadStamp());
       await rm(join(this.#root, "projection.pending"), { force: true });
     } catch (cause) {
       throw new Error(`generation ${manifest.generation} committed; editable projection pending recovery`, { cause });
     }
   }
 
-  async #projectIds(manifest: Manifest, ids: readonly string[]): Promise<void> {
-    const stamp = await this.#loadStamp();
+  async #projectIds(manifest: Manifest, ids: readonly string[], stamp: ProjectionStamp): Promise<void> {
+    let projected = false;
     for (const id of ids) {
       const revisionId = manifest.current[id];
       if (!revisionId) continue;
@@ -524,9 +609,12 @@ export class FileStorageStore implements StorageStore {
       if (!record || record.source === TOMBSTONE_SOURCE) continue;
       const bytes = new Uint8Array(await readFile(this.#blobPath(record.blob)));
       await this.#projectRecord(record, bytes);
+      projected = true;
       stamp.projected[id] = { revision: revisionId, sha256: record.sha256 };
       stamp.owners[this.#editableRelative(record.key)] = id;
     }
+    // An unchanged stamp is not rewritten: serializing a large stamp only to replace it with itself is pure cost.
+    if (!projected) return;
     const temporary = join(this.#root, ".projections.tmp");
     await writeFile(temporary, `${JSON.stringify(stamp)}\n`, { mode: 0o600 });
     await rename(temporary, this.#stampPath());
@@ -551,12 +639,14 @@ export class FileStorageStore implements StorageStore {
     const staging = await this.#stagingNames();
     if (staging.length === 0) return;
     const manifest = await this.#load();
+    // One stamp read for every head: parsing it per head dominated recovery on stores with thousands of them.
+    const stamp = await this.#loadStamp();
     const owned = [];
     for (const [id, revisionId] of Object.entries(manifest.current)) {
       const record = manifest.revisions[this.#recordId(id, revisionId)];
-      if (record && await this.#ownsProjection(id, record.key)) owned.push(id);
+      if (record && this.#ownsProjection(stamp, id, record.key)) owned.push(id);
     }
-    await this.#projectIds(manifest, owned);
+    await this.#projectIds(manifest, owned, stamp);
     await Promise.all(staging.map((name) => rm(join(this.#root, name), { force: true })));
   }
 
@@ -569,7 +659,7 @@ export class FileStorageStore implements StorageStore {
       throw error;
     }
     const manifest = await this.#load();
-    if (manifest.generation === pending.generation) await this.#projectIds(manifest, pending.ids);
+    if (manifest.generation === pending.generation) await this.#projectIds(manifest, pending.ids, await this.#loadStamp());
     await rm(path, { force: true });
   }
 
@@ -583,14 +673,12 @@ export class FileStorageStore implements StorageStore {
     }
   }
 
-  async #isUserEdit(id: string, revisionId: string, sha256: string, key: ArtifactKey): Promise<boolean> {
-    const stamp = await this.#loadStamp();
+  #isUserEdit(stamp: ProjectionStamp, id: string, revisionId: string, sha256: string, key: ArtifactKey): boolean {
     const marked = stamp.projected[id];
     return stamp.owners[this.#editableRelative(key)] === id && marked?.revision === revisionId && marked.sha256 === sha256;
   }
 
-  async #ownsProjection(id: string, key: ArtifactKey): Promise<boolean> {
-    const stamp = await this.#loadStamp();
+  #ownsProjection(stamp: ProjectionStamp, id: string, key: ArtifactKey): boolean {
     const owner = stamp.owners[this.#editableRelative(key)];
     return owner === undefined || owner === id;
   }
@@ -613,59 +701,134 @@ export class FileStorageStore implements StorageStore {
   }
 
   async #locked<T>(operation: () => Promise<T>): Promise<T> {
-    const predecessor = this.#queue;
+    const lane = LOCK_LANES.get(this.#root) ?? { tail: Promise.resolve(), active: 0 };
+    LOCK_LANES.set(this.#root, lane);
+    const predecessor = lane.tail;
     const { promise, resolve: release } = Promise.withResolvers<void>();
-    this.#queue = promise;
-    await predecessor;
+    lane.tail = promise;
+    lane.active += 1;
+    // Count from entry so a close during acquisition or while queued behind another writer is deferred, not missed.
+    this.#operations += 1;
     try {
-      await this.#acquireLock();
-      try { return await operation(); }
-      finally { await this.#releaseLock(); }
-    } finally { release(); }
+      await predecessor;
+      try {
+        await this.#acquireLock();
+        try { return await operation(); }
+        finally { await this.#releaseLock(); }
+      } finally { release(); }
+    } finally {
+      this.#operations -= 1;
+      if (this.#operations === 0 && this.#closeRequested) this.#finishClose();
+      if ((lane.active -= 1) === 0 && LOCK_LANES.get(this.#root) === lane) LOCK_LANES.delete(this.#root);
+    }
   }
 
   async #acquireLock(): Promise<void> {
     await mkdir(this.#root, { recursive: true, mode: 0o700 });
-    const lockPath = join(this.#root, ".lock");
+    const database = await this.#openLockDatabase();
+    if (!this.#legacyMigrated) {
+      await this.#migrateLegacyLock();
+      this.#legacyMigrated = true;
+    }
     const deadline = Date.now() + this.#timeout;
     for (;;) {
-      const handle = await this.#tryLock(lockPath);
-      if (handle) {
-        this.#lock = handle;
+      try {
+        database.exec("BEGIN IMMEDIATE");
+        this.#lockActive = true;
         return;
+      } catch (error) {
+        if (!lockBusy(error)) throw error;
+        if (Date.now() >= deadline) throw new Error("file storage lock timeout; another writer holds the store");
+        await new Promise((resolveWait) => setTimeout(resolveWait, 15));
       }
-      if (Date.now() >= deadline) throw new Error("file storage lock timeout; concurrent or abandoned writer");
-      await new Promise((resolveWait) => setTimeout(resolveWait, 15));
     }
   }
 
-  async #tryLock(lockPath: string): Promise<FileHandle | undefined> {
+  /** Opens the sidecar lock database lazily and keeps the connection until close(). */
+  async #openLockDatabase(): Promise<LockDatabase> {
+    if (this.#lockDb) return this.#lockDb;
+    const Database = await loadLockDatabase();
+    let database: LockDatabase | undefined;
     try {
-      const handle = await open(lockPath, "wx", 0o600);
-      await handle.writeFile(`${process.pid}\n`);
-      return handle;
+      database = new Database(join(this.#root, ".lock.sqlite"));
+      database.exec("PRAGMA busy_timeout = 0");
+      this.#lockDb = database;
+      return database;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      if (await this.#holderDead(lockPath)) await rm(lockPath, { force: true });
-      return undefined;
+      database?.close();
+      const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : undefined;
+      const errcode = error && typeof error === "object" && "errcode" in error && typeof error.errcode === "number" ? error.errcode : undefined;
+      // EACCES/EPERM/EROFS and SQLITE_CANTOPEN mean the root is not writable; keep every other cause visible.
+      // node:sqlite reports CANTOPEN as errcode 14; bun:sqlite reports it as the SQLITE_CANTOPEN code.
+      if (code === "EACCES" || code === "EPERM" || code === "EROFS" || code === "SQLITE_CANTOPEN" || errcode === 14) {
+        throw new Error("file storage requires a writable state root for its lock database", { cause: error });
+      }
+      throw new Error(`file storage could not open its lock database: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
   }
 
-  async #holderDead(lockPath: string): Promise<boolean> {
+  /**
+   * One-time upgrade boundary for the retired lock-file protocol. This is the only PID read left in the store; it
+   * fails closed on a live or unreadable lock instead of deleting a name another process may hold.
+   */
+  async #migrateLegacyLock(): Promise<void> {
+    const lockPath = join(this.#root, ".lock");
+    let raw: string;
     try {
-      const pid = Number((await readFile(lockPath, "utf8")).trim());
-      if (!Number.isInteger(pid) || pid <= 0) return (await stat(lockPath)).mtimeMs + this.#timeout < Date.now();
-      process.kill(pid, 0);
-      return false;
+      raw = await readFile(lockPath, "utf8");
     } catch (error) {
-      return (error as NodeJS.ErrnoException).code === "ESRCH" || (error as NodeJS.ErrnoException).code === "ENOENT";
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      await this.#discardUnreadableLegacyLock(lockPath);
+      return;
     }
+    const pid = Number(raw.trim());
+    if (!Number.isInteger(pid) || pid <= 0) {
+      await this.#discardUnreadableLegacyLock(lockPath);
+      return;
+    }
+    if (pidAlive(pid)) throw new Error(`legacy lock held by pid ${pid}; stop the other buck-workflow process before upgrading`);
+    await rm(lockPath, { force: true });
+  }
+
+  async #discardUnreadableLegacyLock(lockPath: string): Promise<void> {
+    let mtimeMs: number;
+    try { mtimeMs = (await stat(lockPath)).mtimeMs; }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    if (mtimeMs + Math.max(this.#timeout, 2_000) < Date.now()) {
+      await rm(lockPath, { force: true });
+      return;
+    }
+    throw new Error("legacy lock unreadable; stop the other buck-workflow process before upgrading");
   }
 
   async #releaseLock(): Promise<void> {
-    await this.#lock?.close();
-    this.#lock = undefined;
-    await rm(join(this.#root, ".lock"), { force: true });
+    if (!this.#lockActive) return;
+    const database = this.#lockDb;
+    this.#lockActive = false;
+    if (!database) return;
+    const deadline = Date.now() + this.#timeout;
+    for (;;) {
+      try {
+        database.exec("COMMIT");
+        return;
+      } catch (error) {
+        // A contending writer can hold a read lock long enough for COMMIT to report busy; retry within the budget.
+        if (lockBusy(error) && Date.now() < deadline) {
+          await new Promise((resolveWait) => setTimeout(resolveWait, 15));
+          continue;
+        }
+        // The transaction is only the mutex; the manifest is already published, so a failed release must not fail the write.
+        try { database.exec("ROLLBACK"); }
+        catch {
+          this.#lockDb = undefined;
+          try { database.close(); } catch { /* reopen lazily on the next acquisition */ }
+        }
+        return;
+      }
+    }
   }
 
   #materialize(record: ManifestRecord, revisionId: string, bytes: Uint8Array): ArtifactRevision {

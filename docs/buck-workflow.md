@@ -69,6 +69,7 @@ source of truth for command bodies and mirrors only the registration surface:
 | `/b-recap` | Prompt template | Slash command symlink | `prompts/b-recap.md`; `commands/b-recap.md`; `skills/b-recap/SKILL.md` (read-only session + branch-delta recap) |
 | `/b-commit` | Prompt template | Slash command | `prompts/b-commit.md`; `commands/b-commit.md`; `skills/git-commit/SKILL.md` |
 | `fix-pr` (skill-only) | Skill | Skill | `skills/fix-pr/SKILL.md` — no `prompts/`/`commands/` wrapper; invoke `/skill:fix-pr` |
+| `b-proof-of-done` (skill-only) | Skill | Skill | `skills/b-proof-of-done/SKILL.md` — no `prompts/`/`commands/` wrapper; model-invoked before calling any task done |
 | `/b-diagnose` | Prompt template | Slash command symlink | `prompts/b-diagnose.md`; `commands/b-diagnose.md`; `skills/b-diagnose/SKILL.md` |
 | `codebase-design` (skill-only) | Skill | Skill | `skills/codebase-design/SKILL.md` — no `prompts/`/`commands/` wrapper; invoke `/skill:codebase-design` |
 | `/b-handoff` | Prompt template | Slash command symlink | `prompts/b-handoff.md`; `commands/b-handoff.md`; `skills/b-handoff/SKILL.md` |
@@ -487,6 +488,7 @@ flowchart TD
 | [**b-triage**](#b-triage--inbound-issue-triage) | Prompt template + Skill | `/b-triage` | `prompts/b-triage.md` + `skills/b-triage/` | Triage inbound issues/PRs into the ready-for-agent state b-auto-fix consumes |
 | [**fix-pr**](#skillfix-pr--validate-and-act-on-pr-review-comments) | Skill | `/skill:fix-pr` | `skills/fix-pr/SKILL.md` | Fix PR review findings on the real head branch; push, poll, and repeat until settled (no slash wrapper) |
 | [**b-review**](#4-review-phase) | Prompt template | `/b-review` | `prompts/b-review.md` | Review routed through the active Buck model profile |
+| [**b-proof-of-done**](#b-proof-of-done--proof-before-completion) | Skill | `/skill:b-proof-of-done` | `skills/b-proof-of-done/SKILL.md` | Require direct, current proof of every requested outcome before calling a task done; otherwise keep iterating or report blocked (skill-only, model-invoked) |
 | [**b-docs**](#b-docs--living-documentation-sync) | Prompt template + Skill | `/b-docs` | `prompts/b-docs.md` + `skills/b-docs/SKILL.md` | Update living docs (CONTEXT.md, ADRs, conventions) when b-review flags impact |
 | [**b-howto**](#b-howto--how-to-guides) | Prompt template + Skill | `/b-howto` | `prompts/b-howto.md` + `skills/b-howto/SKILL.md` | Diátaxis how-to guides in `docs/howto/` when b-review flags how-to impact |
 | [**b-recap**](#b-recap--session-recap) | Prompt template + Skill | `/b-recap` | `prompts/b-recap.md` + `skills/b-recap/SKILL.md` | Read-only recap of the session plus commits since branch base and staged/unstaged/untracked work (<500 words) |
@@ -1441,6 +1443,27 @@ Suggested next step
 **Flags**: `--max-loop=<n>` (default 10; fix mode only), `--issues-only`, `--dry-run`
 
 **Next Steps**: `review_pending` resumes from polling on the next invocation; `max_loops_reached` requires an explicit new budget. Run `/b-save` if more session bookkeeping remains.
+
+---
+
+#### b-proof-of-done — Proof Before Completion
+
+**[↑ Back to Quick Reference Table](#quick-reference-table)**
+
+**Purpose**: Require direct, current proof of every requested outcome at its intended target before calling work done. This model-invoked [skill](../skills/b-proof-of-done/SKILL.md) applies to standalone tasks, builds, reviews, and delegated handoffs without requiring a plan, PR, or supervisor. It defines what counts as proof; acceptance stamping (`b-build` and the loop supervisor), project gates (`b-guardrails-check`), completion audits (`b-review`), and subject closure (`subject-lifecycle.ts`) keep their existing owners.
+
+**Evidence receipt**: For each required outcome, report `criterion → intended target → check or source → observed result`. Evidence must follow the last relevant change, distinguish success from failure, and cite a retrievable result where available. Source inspection and read-back can suffice when they directly prove the outcome.
+
+**Routes**:
+- **Proven**: Every outcome has current evidence and each applicable mandatory gate passed or was explicitly overridden by the user where the project's contract permits; record each failed-and-overridden gate and reason, and report it as failed and overridden (never as passed).
+- **Still actionable**: Identify an unproved outcome or a failed required gate with an authorized fix, take the next authorized fix or check, and reassess without stamping success or repeating an unchanged failure.
+- **Blocked**: If no useful authorized action remains, report the unproved criterion or failed gate, attempts, and exact unblock condition. Do not stamp success or loop indefinitely.
+
+**Non-completion boundaries**: Progress updates, necessary clarification or decision requests, and user cancellation are not completion claims and do not trigger corrective retries. On cancellation, stop immediately and schedule no further work. An unavailable required verifier, failed check, or exhausted retry allowance is never a pass.
+
+**Delegated handoff**: The accepting agent independently resolves the cited evidence in the intended checkout or artifact revision. Reject stale results and passes from sibling checkouts or other targets.
+
+**Not proof on their own**: An already-ticked checkbox or `status: completed`, a green gate or test suite that does not cover the outcome, a worker's summary, or another model's agreement. Native judgment can assess the relevance of an observation but never replace it.
 
 ---
 

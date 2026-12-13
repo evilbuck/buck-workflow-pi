@@ -29,6 +29,7 @@ Instead of "The reason this happens is that JavaScript's event loop adds promise
 1. Apply the workflow memory recall policy below when prior project knowledge could affect the task. Read visible memory through the configured adapter; historical Markdown can be imported explicitly, not silently merged into another backend.
 2. Read the active backlog through `workflow_state` or its CLI equivalent. Under repo-files, its projection is `.context/backlog/todo.md` (legacy: `.context/backlog.md`).
 3. Retain new work through the same adapter. Do not create a canonical `.context/` mirror when external-files, SQLite, or PostgreSQL is selected.
+4. Retain the requested outcomes and any named edge cases (load the `b-proof-of-done` skill by name when available) so completion is checked against what was actually asked.
 
 **After completing significant work:**
 1. Record durable intent and workflow metadata through the configured workflow adapter.
@@ -192,6 +193,7 @@ Links use filenames within same subject folder. Memory links use memory filename
 - Complex: `b-research → b-plan → b-build-hard → b-review → b-docs → b-save → b-commit`
 - Quick fix: `b-iterate → b-review → b-docs → b-save → b-commit`
 - PR review feedback: `fix-pr` (skill-only: `/skill:fix-pr <pr>`) — validate comments, fix+push every valid finding, poll for independent re-review until settled; `--issues-only` files issues instead
+- Standalone completion gate: `b-proof-of-done` (skill-only, model-invoked) — before calling any task done, map every requested outcome to direct, current evidence at the intended target; otherwise keep iterating or report blocked
 
 `/b-init-guardrails` (once per repo) creates the contract; `/b-guardrails-check` runs it. The completion gate above depends on both.
 
@@ -238,6 +240,8 @@ Use environment-specific agents only when they actually exist.
 ---
 
 ## Quality Gate
+
+Before closing any task (standalone or workflow-backed), load and apply the `b-proof-of-done` skill: every requested outcome must have direct, current proof (`criterion → intended target → check or source → observed result`), or keep iterating / report blocked.
 
 Before closing significant work:
 - [ ] Memory retained on the configured adapter with required frontmatter and exact revision readback

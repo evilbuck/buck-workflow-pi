@@ -313,6 +313,7 @@ When the package extension is loaded (Pi/OMP), five commands use wired runtime i
 | `b-auto-fix` | Auto-fix a `ready-for-agent` GitHub issue via b-research → b-plan → b-build → b-review (skill-only) |
 | `b-backlog` | Delegate backlog-item authoring + `todo.md` registration to a subagent (skill-only) |
 | `b-review` | Review implementation for correctness and regressions |
+| `b-proof-of-done` | Require direct, current proof of every requested outcome before calling a task done; otherwise keep iterating or report blocked (skill-only, model-invoked) |
 | `b-docs` | Update living documentation (CONTEXT.md, docs/adr/, conventions block, docs/) from implementation |
 | `b-howto` | Diátaxis how-to guides in `docs/howto/` — one action per file, numbered steps, last step Eat |
 | `b-recap` | Summarize the session plus branch delta (commits and staged/unstaged/untracked work) in one read-only page (<500 words); does not replace `/b-save` |

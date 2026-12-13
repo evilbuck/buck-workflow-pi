@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import { wire } from "../index.js";
 import type { GitRunner } from "../git-identity.js";
-import { fixture, openLedger } from "./fixtures.js";
+import { deferred, fixture, openLedger } from "./fixtures.js";
 import { SQLiteStorageStore } from "../../../skills/_shared/storage/sqlite-store.js";
 
 function gitRunner(onCall?: (args: readonly string[]) => void): GitRunner {
@@ -100,7 +100,7 @@ describe("token attribution wire", () => {
     await handlers.get("session_shutdown")![0]({}, ctx);
   });
 
-  it("warns without breaking the response and repairs the duplicate after failed retention", async () => {
+  it("warns at the drain and repairs a repeated delivery after failed retention", async () => {
     const { root } = fixture();
     const { api, handlers, startSession } = harness();
     wire(api, { gitRunner: gitRunner() });
@@ -108,37 +108,78 @@ describe("token attribution wire", () => {
     const ctx = context(root);
     vi.spyOn(SQLiteStorageStore.prototype, "writeReceipt").mockRejectedValueOnce(new Error("retain unavailable"));
     await handlers.get("message_end")![0](event, ctx);
-    expect(ctx.ui.notify).toHaveBeenCalledWith("Token attribution persistence failed: retain unavailable", "warning");
-    await handlers.get("message_end")![0](event, ctx);
-    // The explicit event drain preserves the earlier failure, rather than silently
-    // clearing it when the repeated row repairs the receipt.
-    expect((await openLedger().records(root)).map((row) => row.totalTokens)).toEqual([32]);
+    await handlers.get("agent_end")![0]({}, ctx);
     await handlers.get("session_shutdown")![0]({}, ctx);
+    expect(ctx.ui.notify).toHaveBeenCalledWith("Token attribution persistence failed: retain unavailable", "warning");
+    const retry = harness();
+    wire(retry.api, { gitRunner: gitRunner() });
+    await retry.startSession();
+    await retry.handlers.get("message_end")![0](event, ctx);
+    await retry.handlers.get("session_shutdown")![0]({}, ctx);
+    expect((await openLedger().records(root)).map((row) => row.totalTokens)).toEqual([32]);
   });
 
-  it("observes pending retention failure during shutdown", async () => {
+  it("lets a turn finish during a blocked write and reports its failure at shutdown", async () => {
     const { root } = fixture();
     const { api, handlers, startSession } = harness();
     wire(api, { gitRunner: gitRunner() });
     await startSession();
     const ctx = context(root);
-    let release!: () => void;
-    let entered!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const gate = deferred();
+    const started = deferred();
     vi.spyOn(SQLiteStorageStore.prototype, "writeReceipt").mockImplementationOnce(async () => {
-      entered();
-      await gate;
+      started.resolve();
+      await gate.promise;
       throw new Error("shutdown retain fault");
     });
+    let returned = false;
+    const message = handlers.get("message_end")![0](event, ctx).then(() => { returned = true; });
+    await started.promise;
+    try {
+      expect(returned).toBe(true);
+      await handlers.get("agent_end")![0]({}, ctx);
+      let shutdownFinished = false;
+      const shutdown = handlers.get("session_shutdown")![0]({}, ctx).then(() => { shutdownFinished = true; });
+      await Promise.resolve();
+      expect(shutdownFinished).toBe(false);
+      gate.resolve();
+      await shutdown;
+      expect(ctx.ui.notify.mock.calls.filter(([text]) => text === "Token attribution persistence failed: shutdown retain fault")).toHaveLength(1);
+    } finally {
+      gate.resolve();
+      await message;
+    }
+  });
+
+  it("returns from shutdown within the host budget even while a write is blocked", async () => {
+    const { root } = fixture();
+    const { api, handlers, commands, startSession } = harness();
+    wire(api, { gitRunner: gitRunner() });
+    await startSession();
+    const ctx = context(root);
+    const gate = deferred();
+    const started = deferred();
+    const original = SQLiteStorageStore.prototype.writeReceipt;
+    vi.spyOn(SQLiteStorageStore.prototype, "writeReceipt").mockImplementationOnce(async function (this: SQLiteStorageStore, receipt) {
+      started.resolve();
+      await gate.promise;
+      return original.call(this, receipt);
+    });
     const message = handlers.get("message_end")![0](event, ctx);
-    await started;
-    let shutdownFinished = false;
-    const shutdown = handlers.get("session_shutdown")![0]({}, ctx).then(() => { shutdownFinished = true; });
-    await Promise.resolve();
-    expect(shutdownFinished).toBe(false);
-    release();
-    await Promise.all([message, shutdown]);
-    expect(ctx.ui.notify.mock.calls.filter(([text]) => text === "Token attribution persistence failed: shutdown retain fault")).toHaveLength(2);
+    await started.promise;
+    try {
+      vi.useFakeTimers();
+      const shutdown = handlers.get("session_shutdown")![0]({}, ctx);
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("still pending at shutdown"), "warning");
+      await shutdown;
+    } finally {
+      vi.useRealTimers();
+      gate.resolve();
+      await message;
+      // Reporting still waits for the queued usage row after the shutdown deadline.
+      await commands.get("tokens")!.handler("", ctx);
+    }
+    expect(ctx.ui.notify).toHaveBeenLastCalledWith(expect.stringContaining("32 tokens"), "info");
   });
 });

@@ -36,6 +36,7 @@ const curatedBundle = {
     "b-pr",
     "b-pr-review-2-issues",
     "b-present",
+    "b-proof-of-done",
     "b-research",
     "b-review",
     "b-save",

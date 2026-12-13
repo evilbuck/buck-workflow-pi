@@ -826,7 +826,7 @@ describe("failure and choice", () => {
   it("resumes a heavy-lift block into diagnose and does not rebuild", { retry: 2 }, async () => {
     const cwd = repo();
     phased(cwd, ["pending"]);
-    writeProjection(cwd, {
+    await writeProjection(cwd, {
       version: 1,
       state: "blocked",
       subject: SUBJECT,
@@ -858,7 +858,7 @@ describe("failure and choice", () => {
   it("resumes a persisted diagnosing bookmark into the child without rebuilding", { retry: 2 }, async () => {
     const cwd = repo();
     phased(cwd, ["pending"]);
-    writeProjection(cwd, {
+    await writeProjection(cwd, {
       version: 1,
       state: "diagnosing",
       subject: SUBJECT,
@@ -898,7 +898,7 @@ describe("failure and choice", () => {
     const phase = `.context/${SUBJECT}/phase-1-p1.md`;
     // The child landed the proof, then repaired the extension it was running on.
     mutatePhase(cwd, phase, "completed");
-    writeProjection(cwd, {
+    await writeProjection(cwd, {
       version: 1,
       state: "blocked",
       subject: SUBJECT,
@@ -998,7 +998,7 @@ describe("failure and choice", () => {
     completeSaveAttempt(cwd, attempt);
     // No projected phase: the run stays in `diagnosing` so the child runs, and
     // only the receipt can turn this saving halt into a landed proof.
-    writeProjection(cwd, {
+    await writeProjection(cwd, {
       version: 1,
       state: "diagnosing",
       subject: SUBJECT,
@@ -1029,7 +1029,7 @@ describe("failure and choice", () => {
     phased(cwd, ["pending"]);
     const attempt = prepareSaveAttempt(cwd, SUBJECT, true, null);
     if ("error" in attempt) throw new Error(attempt.error);
-    writeProjection(cwd, {
+    await writeProjection(cwd, {
       version: 1,
       state: "diagnosing",
       subject: SUBJECT,
