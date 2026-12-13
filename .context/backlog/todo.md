@@ -1,6 +1,26 @@
 # Backlog
 
 
+## Workflow Reorg & Tommy Adoptions (2026-12-11)
+
+Overview: [`plan-workflow-reorg-and-tommy-adoptions-phases.md`](../2026-12-11.workflow-reorg-and-tommy-adoptions/plan-workflow-reorg-and-tommy-adoptions-phases.md).
+Chain: 1 → (2 ∥ 3) → 4 → (5 ∥ 6), 5 → 7.
+
+- [ ] [Phase 1: Prune Dead Weight & Move Extras](items/phase-1-prune-and-move-extras.md) — medium, `/b-build` — [phase-1-prune-and-move-extras.md](../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-1-prune-and-move-extras.md)
+
+### Upcoming Phases
+
+- [ ] [Phase 2: Unify `-improved` Commands & Orchestrators](items/phase-2-unify-improved-commands.md) — medium, `/b-build` — [phase-2-unify-improved-commands.md](../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-2-unify-improved-commands.md)
+- [ ] [Phase 3: Consolidate Overlapping Skill Clusters](items/phase-3-consolidate-skill-clusters.md) — hard, `/b-build-hard` — [phase-3-consolidate-skill-clusters.md](../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-3-consolidate-skill-clusters.md)
+- [ ] [Phase 4: Two-Tier Manifest & Installer `--extras`](items/phase-4-manifest-and-extras-installer.md) — medium, `/b-build` — [phase-4-manifest-and-extras-installer.md](../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-4-manifest-and-extras-installer.md)
+- [ ] [Phase 5: Vendor-Neutral Connector Layer](items/phase-5-vendor-neutral-connectors.md) — hard, `/b-build-hard` — [phase-5-vendor-neutral-connectors.md](../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-5-vendor-neutral-connectors.md)
+- [ ] [Phase 6: Voice Filters & Simplicity Court](items/phase-6-voice-and-simplicity.md) — medium, `/b-build` — [phase-6-voice-and-simplicity.md](../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-6-voice-and-simplicity.md)
+- [ ] [Phase 7: Live Visual QA (`/b-walk-ui` & `/b-qa`)](items/phase-7-live-visual-qa.md) — hard, `/b-build-hard` — [phase-7-live-visual-qa.md](../2026-12-11.workflow-reorg-and-tommy-adoptions/phase-7-live-visual-qa.md)
+
+### Deferred / Backlog
+
+- [ ] [Evaluate Tommy's Feature Rules, 10-Item Readiness & Product Handoff Hold Gate](items/tommy-feature-rules-readiness-handoff.md) — low; deferred pending fit with Buck's ad-hoc style — see `.context/2026-12-11.workflow-reorg-and-tommy-adoptions/plan-workflow-reorg-and-tommy-adoptions.md`
+
 ## Host typebox mismatch
 
 - [ ] [Host-agnostic typebox schema checks](items/host-typebox-mismatch.md) — high; OMP Unknown type on attribution persistence — see `.context/2026-11-11.host-typebox-mismatch/plan-host-typebox-mismatch.md`
@@ -294,6 +314,3 @@ HARD chain: 1 → 2 → 3 → 4. X1–X3 are not phased.
 - [ ] [Phase 6: Parity, cutover & docs](items/phase-6-b-save-parity-cutover.md) — HARD after Phase 5
 -->
 
-## Full orchestration follow-ups
-
-- [ ] [Reject stale subject lifecycle closure proof](items/subject-lifecycle-closeout-stale-proof.md)

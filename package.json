@@ -68,7 +68,6 @@
     ]
   },
   "dependencies": {
-    "@sinclair/typebox": "^0.34.52",
     "@typesafe-ai/sdk": "^0.6.0",
     "pg": "^8.23.0",
     "typescript": "^6.0.3",
@@ -77,7 +76,8 @@
   },
   "peerDependencies": {
     "@mariozechner/pi-coding-agent": "*",
-    "@oh-my-pi/pi-coding-agent": "18.1.17 || ^19.2.1"
+    "@oh-my-pi/pi-coding-agent": "18.1.17 || ^19.2.1",
+    "@sinclair/typebox": "*"
   },
   "peerDependenciesMeta": {
     "@mariozechner/pi-coding-agent": {
