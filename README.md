@@ -252,7 +252,9 @@ Type `/b-` in Pi or OMP to see the Buck workflow slash commands. Each prompt com
 | `/b-wizard` | `b-wizard` | Generate an interactive bash wizard for human-only setup steps (credentials, dashboards, cutovers) |
 | `/b-init-tracker` | `b-init-tracker` | Configure this repo's issue tracker + triage labels (idempotent) |
 | `/b-triage` | `b-triage` | Triage an inbound issue/PR — verify, grill if needed, write a behavioural agent brief |
-| `/b-pr` | `b-pr` | Create a GitHub PR from the current feature branch — base resolution, rebase, diff-generated description |
+| `/b-pr` | `b-pr` | Create a GitHub PR from the current feature branch — base resolution, rebase, diff-generated description, optional `/b-walk-ui` screenshots |
+| `/b-walk-ui` | `b-walk-ui` | Non-judgmental visual tour or branch-vs-main before/after UI capture (`--changes`, `--light`) with screenshots and objective notes |
+| `/b-qa` | `b-qa` | Interactive live visual QA (`--criteria`, `--smoke`, `--before-after`) with retry-Fail-twice invariant and self-contained filterable HTML verdict report |
 | `/b-backlog` | `b-backlog` | Register a local item (`--local`, default) or hand off a plan to the tracker (`--issue`) |
 | `/b-review` | `b-review` | Review implementation for correctness and regressions |
 | `/code-review` | `code-review` | Portable modes: `universal`, `adversarial`, `release`, `simplicity`. With Pi/OMP's extension loaded use `/skill:code-review --mode=<name>`; `/code-review` remains the local review/fix loop |
@@ -318,7 +320,9 @@ and the curated Codex subset.
 | `b-auto-fix` | Auto-fix a `ready-for-agent` GitHub issue via b-research → b-plan → b-build → b-review (skill-only) |
 | `b-backlog` | Register deferred work locally, or retain and file an authorized AFK-ready issue handoff |
 | `b-review` | Review implementation for correctness and regressions |
-| `b-proof-of-done` | Require direct, current proof of every requested outcome before calling a task done; otherwise keep iterating or report blocked (skill-only, model-invoked) |
+| `b-proof-of-done` | Require direct, current proof of every requested outcome before calling a task done (recognizing `/b-qa` verdict artifacts as direct UI proof); otherwise keep iterating or report blocked (skill-only, model-invoked) |
+| `b-walk-ui` | Objective visual tour and branch-vs-main before/after UI capture (`--changes`, `--light`) — frames before prose, zero Pass/Fail verdicts |
+| `b-qa` | Interactive visual QA against criteria/tickets/smoke lists — retries Fail twice from fresh start, requires proof for Pass, renders a self-contained filterable HTML verdict doc |
 | `b-docs` | Update living documentation (CONTEXT.md, docs/adr/, conventions block, docs/) from implementation |
 | `b-howto` | Diátaxis how-to guides in `docs/howto/` — one action per file, numbered steps, last step Eat |
 | `b-recap` | Summarize the session plus branch delta (commits and staged/unstaged/untracked work) in one read-only page (<500 words); does not replace `/b-save` |

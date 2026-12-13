@@ -131,6 +131,8 @@ describe("skill manifest parity", () => {
     ["fix-pr", ["code_host"], ["issue_tracker"]],
     ["b-triage", ["issue_tracker"], ["code_host"]],
     ["b-backlog", [], ["issue_tracker"]],
+    ["b-qa", [], ["issue_tracker", "code_host"]],
+    ["b-walk-ui", [], ["code_host"]],
   ] as const)("declares the active connector paths for %s", (id, required, optional) => {
     expect(manifest.skills.find((skill) => skill.id === id)?.connectors).toEqual({ required, optional });
   });
@@ -163,6 +165,13 @@ describe("skill manifest parity", () => {
     ["plain-english", "_shared"],
     ["review-simplicity", "_shared"],
     ["review-simplicity", "b-proof-of-done"],
+    // live visual QA wiring.
+    ["b-proof-of-done", "b-qa"],
+    ["b-pr", "b-walk-ui"],
+    ["b-walk-ui", "_shared"],
+    ["b-walk-ui", "b-qa"],
+    ["b-qa", "_shared"],
+    ["b-qa", "b-proof-of-done"],
   ])("declares the direct uses edge %s → %s", (id, target) => {
     expect(manifest.skills.find((skill) => skill.id === id)?.uses ?? []).toContain(target);
   });

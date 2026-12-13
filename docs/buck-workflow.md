@@ -132,6 +132,8 @@ source of truth for command bodies and mirrors only the registration surface:
 | `/b-init-tracker` | Prompt template | Slash command symlink | `prompts/b-init-tracker.md`; `commands/b-init-tracker.md`; `skills/b-init-tracker/SKILL.md` |
 | `/b-triage` | Prompt template | Slash command symlink | `prompts/b-triage.md`; `commands/b-triage.md`; `skills/b-triage/SKILL.md` |
 | `/b-pr` | Extension command → prompt fallback | Extension command → command-file fallback | `extensions/b-pr-improved/`; `prompts/b-pr.md`; `skills/b-pr/SKILL.md` |
+| `/b-walk-ui` | Prompt template + Skill | Slash command symlink | `prompts/b-walk-ui.md`; `commands/b-walk-ui.md`; `skills/b-walk-ui/SKILL.md` — non-judgmental visual tour and before/after UI diff capture |
+| `/b-qa` | Prompt template + Skill | Slash command symlink | `prompts/b-qa.md`; `commands/b-qa.md`; `skills/b-qa/SKILL.md` — interactive live visual QA and self-contained filterable HTML verdict doc |
 | `/skill:fix-pr` | Skill | Skill | `skills/fix-pr/SKILL.md` — fix feedback, `--issues-only`, or `--plan-only` |
 | `/b-eval-upstream-prs` | Prompt template + Skill | Slash command symlink | `prompts/b-eval-upstream-prs.md`; `commands/b-eval-upstream-prs.md`; `skills/b-eval-upstream-prs/SKILL.md` |
 | `b-auto-fix` (skill-only) | Skill | Skill | `skills/b-auto-fix/SKILL.md` — consumes `ready-for-agent` issues from `b-triage` |
@@ -530,7 +532,9 @@ flowchart TD
 | [**b-triage**](#b-triage--inbound-issue-triage) | Prompt template + Skill | `/b-triage` | `prompts/b-triage.md` + `skills/b-triage/` | Triage inbound issues/PRs into the ready-for-agent state b-auto-fix consumes |
 | [**fix-pr**](#skillfix-pr--validate-and-act-on-pr-review-comments) | Skill | `/skill:fix-pr` | `skills/fix-pr/SKILL.md` | Fix feedback by default; `--issues-only` files issues; `--plan-only` retains a grouped plan |
 | [**b-review**](#4-review-phase) | Prompt template | `/b-review` | `prompts/b-review.md` | Review routed through the active Buck model profile |
-| [**b-proof-of-done**](#b-proof-of-done--proof-before-completion) | Skill | `/skill:b-proof-of-done` | `skills/b-proof-of-done/SKILL.md` | Require direct, current proof of every requested outcome before calling a task done; otherwise keep iterating or report blocked (skill-only, model-invoked) |
+| [**b-proof-of-done**](#b-proof-of-done--proof-before-completion) | Skill | `/skill:b-proof-of-done` | `skills/b-proof-of-done/SKILL.md` | Require direct, current proof of every requested outcome before calling a task done (recognizes `/b-qa` verdicts as direct UI proof); skill-only, model-invoked |
+| [**b-walk-ui**](#b-walk-ui--objective-visual-walkthrough) | Prompt template + Skill | `/b-walk-ui` | `prompts/b-walk-ui.md` + `skills/b-walk-ui/SKILL.md` | Objective visual tour and branch-vs-main diff screenshots (`--changes`, `--light`) |
+| [**b-qa**](#b-qa--live-visual-qa) | Prompt template + Skill | `/b-qa` | `prompts/b-qa.md` + `skills/b-qa/SKILL.md` | Interactive visual QA with retry-Fail-twice invariant and self-contained filterable HTML verdict doc |
 | [**b-docs**](#b-docs--living-documentation-sync) | Prompt template + Skill | `/b-docs` | `prompts/b-docs.md` + `skills/b-docs/SKILL.md` | Update living docs (CONTEXT.md, ADRs, conventions) when b-review flags impact |
 | [**b-howto**](#b-howto--how-to-guides) | Prompt template + Skill | `/b-howto` | `prompts/b-howto.md` + `skills/b-howto/SKILL.md` | Diátaxis how-to guides in `docs/howto/` when b-review flags how-to impact |
 | [**b-recap**](#b-recap--session-recap) | Prompt template + Skill | `/b-recap` | `prompts/b-recap.md` + `skills/b-recap/SKILL.md` | Read-only recap of the session plus commits since branch base and staged/unstaged/untracked work (<500 words) |
@@ -1456,6 +1460,26 @@ How-to: [Run a portable code review with a chosen lens](howto/run-portable-code-
 
 ---
 
+#### `/b-walk-ui` — Objective Visual Walkthrough
+
+**[↑ Back to Quick Reference Table](#quick-reference-table)**
+
+**Purpose**: Capture and objectively describe a live UI (`tour`), compare base vs. branch in isolated worktrees (`--changes`), or generate a compact before/after screenshot table for `/b-pr` (`--changes --light`). Reads captured frames before reading PR/ticket prose, never emits Pass/Fail verdicts, and flags oddities under "Worth a look" pointing to `/b-qa`. Shares browser preflight, isolated boot, and capture helpers in `skills/_shared/ui/`.
+
+**Pi/OMP primitive**: Prompt command + skill (`prompts/b-walk-ui.md`, `commands/b-walk-ui.md` symlink, `skills/b-walk-ui/SKILL.md`).
+
+---
+
+#### `/b-qa` — Live Visual QA
+
+**[↑ Back to Quick Reference Table](#quick-reference-table)**
+
+**Purpose**: Interactively pressure-test a live UI (`--criteria`, `--smoke`, `--before-after`) without editing code or auto-filing tickets. Requires screenshot/log evidence for `Pass` / `Pass with observations`, retries `Fail` twice from a fresh start, and renders one self-contained filterable HTML verdict doc (`Pass` / `Pass with observations` / `Fail` / `Not run`) via `skills/_shared/ui/scripts/render-qa-html.ts`. Recognized by `b-proof-of-done` as direct UI proof.
+
+**Pi/OMP primitive**: Prompt command + skill (`prompts/b-qa.md`, `commands/b-qa.md` symlink, `skills/b-qa/SKILL.md`).
+
+---
+
 #### `/b-eval-upstream-prs` — Upstream PR Evaluation
 
 **[↑ Back to Quick Reference Table](#quick-reference-table)**
@@ -2236,6 +2260,8 @@ Type `/b-` in Pi or OMP to see Buck workflow commands. Primary workflow catalog,
 - `/review-simplicity` — Challenger vs. Defender vs. Judge simplicity court (`--apply` standalone)
 - `/teach-me` — structured plain-English walkthrough
 - `/plain-english` — zero-jargon, zero-dropped-facts tone filter
+- `/b-walk-ui` — non-judgmental visual tour & branch-vs-main UI capture (`--changes`, `--light`)
+- `/b-qa` — interactive live visual QA & self-contained filterable HTML verdict report
 
 **Save & Commit**
 - `/b-recap` — read-only session + branch-delta recap

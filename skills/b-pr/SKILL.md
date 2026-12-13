@@ -128,6 +128,13 @@ The prompt uses the [teach-me](../teach-me/SKILL.md) narrative structure and [sh
 - The example in the prompt is voice and shape only. Write about this pull request.
 - Agents stay terse: `### Verification Steps`, `### Files Changed`, `### Technical Details`. Never list `.context/**` under Files Changed.
 
+#### Optional UI Before/After Screenshots (`/b-walk-ui`)
+
+When `implementation_files[]` touches user-facing UI (HTML, CSS, templates, frontend components, or rendered visual assets):
+- If a fresh `/b-qa` or `/b-walk-ui` capture already exists for the current HEAD, reuse its verified before/after frames.
+- Otherwise, when a browser provider is available (per `skills/_shared/ui/setup.md`), you may run [b-walk-ui](../b-walk-ui/SKILL.md) in compact mode (`/b-walk-ui --changes --light`) and include its `Before | After | Objective Notes` Markdown table inside the `<!-- For Humans -->` section.
+- Skip cleanly for non-UI PRs, and never fabricate screenshots or block PR creation if browser capture is unavailable — simply note that visual capture was not run.
+
 ### Phase 4: Workflowz (Parallel Polish)
 
 If the harness supports **parallel subagents** (omp `task`, pi subagents, codex parallel, claude sub-agents, opencode tasks, etc.), spawn one to polish the description:

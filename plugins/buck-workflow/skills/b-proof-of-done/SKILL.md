@@ -48,6 +48,15 @@ Rules for acceptable proof:
   `Migration guide written → docs/migrate-v2.md (intended checkout) → read back docs/migrate-v2.md:1-45 → file exists at target path with upgrade steps and rollback commands.`
 - **Cited research finding:**
   `Confirm OMP stop-hook behavior → upstream coding-agent test → read agent-session-session-stop-will-continue.test.ts → normal-settle path invokes session_stop and accepts continuation; open PR #20917 documents gaps on other termination paths.`
+- **UI / visual check (`/b-qa` verdict):**
+  `Checkout drawer renders cleanly on mobile → http://127.0.0.1:4173/checkout (current checkout) → /b-qa verdict doc (.context/.../qa-report.html + validated qa-manifest.json) → Pass with post-edit screenshot (01-mobile-drawer.png) and 0 console/network errors.`
+
+### Recognizing `/b-qa` Verdicts as UI Proof
+
+A validated [b-qa](../b-qa/SKILL.md) verdict artifact (`qa-manifest.json` + self-contained HTML verdict doc rendered by `skills/_shared/ui/scripts/render-qa-html.ts` after the last relevant edit) counts as direct, current proof for UI/visual outcomes:
+- **`Pass` or `Pass with observations`** (backed by current screenshot/GIF or console/network log evidence) proves that UI criterion. Surface any recorded observations transparently.
+- **`Fail`** (confirmed across 2 fresh-start retries) keeps the task **Still actionable** — never `Proven`.
+- **`Not run`** (including missing browser tooling) keeps the task **Blocked** or **Still actionable**, never `Proven`.
 
 ## 3. Three Routes
 
