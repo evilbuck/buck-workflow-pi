@@ -385,7 +385,8 @@ const database = new DatabaseSync(${JSON.stringify(join(state, ".lock.sqlite"))}
 database.exec("PRAGMA busy_timeout = 0");
 database.exec("BEGIN IMMEDIATE");
 console.log("held");
-await new Promise(() => {});
+// Keep both the event loop and the SQLite handle alive until SIGKILL (unsettled top-level await exits with 13 in Bun 1.5, and an unreferenced handle can be GC'd).
+setInterval(() => { if (!database.isTransaction) process.exit(1); }, 60_000);
 `);
     await waitForOutput(holder, "held");
     const store = fileStore({ root: state, editableRoot: context, lockTimeoutMs: 200 });
