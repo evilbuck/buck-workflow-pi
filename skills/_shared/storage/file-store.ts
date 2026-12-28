@@ -234,12 +234,52 @@ export class FileStorageStore implements StorageStore {
   }
 
   async #queryPage(query: ArtifactQuery & { text?: string }): Promise<ArtifactRevision[]> {
-    const manifest = await this.#load();
-    for (const [id, revision] of Object.entries(manifest.current)) {
-      const record = manifest.revisions[this.#recordId(id, revision)];
-      if (record?.key.branchId === query.branchId && matchesListQuery(record, revision, query)) await this.read(record.key);
-    }
-    return this.#loadPage(selectPage(this.#pageItems(await this.#load(), query), query));
+    const page = await this.#locked(async () => {
+      await this.#discardInterrupted();
+      let manifest = await this.#load();
+      for (const [id, revision] of Object.entries(manifest.current)) {
+        const record = manifest.revisions[this.#recordId(id, revision)];
+        if (record?.source === TOMBSTONE_SOURCE || record?.key.branchId !== query.branchId || !matchesListQuery(record, revision, query)) continue;
+        const bytes = new Uint8Array(await readFile(this.#blobPath(record.blob)));
+        const current = await this.#readCurrent(record.key, id, revision, record, bytes);
+        if (current.revision !== revision) manifest = await this.#load();
+      }
+      return selectPage(this.#pageItems(manifest, query), query);
+    });
+    return this.#loadPage(page);
+  }
+
+  /** Reconcile a discovered set in one locked manifest transaction. */
+  async importProjections(keys: readonly ArtifactKey[], eligible: (key: ArtifactKey) => boolean): Promise<void> {
+    await this.#locked(async () => {
+      await this.#discardInterrupted();
+      let manifest = await this.#load();
+      const missing: ArtifactKey[] = [];
+      for (const key of keys) {
+        validateArtifactKey(key);
+        const id = keyId(key);
+        const revision = manifest.current[id];
+        const record = revision && manifest.revisions[this.#recordId(id, revision)];
+        if (!revision || !record || record.source === TOMBSTONE_SOURCE) {
+          missing.push(key);
+          continue;
+        }
+        const bytes = new Uint8Array(await readFile(this.#blobPath(record.blob)));
+        const current = await this.#readCurrent(key, id, revision, record, bytes);
+        if (current.revision !== revision) manifest = await this.#load();
+      }
+      this.#touched = [];
+      for (const key of missing) {
+        if (!eligible(key)) continue;
+        const bytes = await this.#readEditable(key);
+        if (!bytes) continue;
+        const item: ArtifactRevision = { key, revision: randomUUID(), bytes, sha256: createHash("sha256").update(bytes).digest("hex"), author: "workflow-state", source: "projection-import", createdAt: new Date().toISOString(), links: [], expectedRevision: null };
+        await this.#stageRevision(manifest, item);
+      }
+      const touched = this.#touched;
+      this.#touched = [];
+      if (touched.length) await this.#publish(manifest, touched);
+    });
   }
 
   async writeBatch(revisions: readonly ArtifactRevision[], guardEditable = false): Promise<readonly ArtifactRevision[]> {

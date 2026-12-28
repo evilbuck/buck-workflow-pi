@@ -450,33 +450,22 @@ async function importRepoProjection(store: StorageStore, cwd: string, context: T
   let names: string[] = [];
   try { names = (await readdir(join(cwd, ".context"), { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name); }
   catch { return; }
+  const keys: ArtifactKey[] = [];
   for (const subjectId of names) {
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(subjectId)) continue;
-    await importSubjectProjection(store, cwd, context, subjectId);
-  }
-}
-async function importSubjectProjection(store: RepoFilesStorageStore, cwd: string, context: TrustedWorkflowContext, subjectId: string): Promise<void> {
-  let names: string[] = [];
-  try { names = await readdir(join(cwd, ".context", subjectId)); } catch { return; }
-  for (const name of names) {
-    const kind = projectionKind(name);
-    if (!kind) continue;
-    const key = bindRef(context, { subjectId, kind, logicalName: name });
-    if (await store.read(key)) continue;
-    if (context.selection?.integrationRef) {
-      // A clean tracked body may have arrived from another branch after sealing.
-      // Only observable local edits can initialize an unpublished branch overlay.
-      const local = defaultGit(cwd, ["status", "--porcelain", "--untracked-files=all", "--", `.context/${subjectId}/${name}`]);
-      if (local.status !== 0 || !local.stdout) continue;
+    let files: string[];
+    try { files = await readdir(join(cwd, ".context", subjectId)); } catch { continue; }
+    for (const name of files) {
+      const kind = projectionKind(name);
+      if (kind) keys.push(bindRef(context, { subjectId, kind, logicalName: name }));
     }
-    let bytes: Uint8Array;
-    try { bytes = new Uint8Array(await readFile(join(cwd, ".context", subjectId, name))); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
-      throw error;
-    }
-    await store.writeBatch([{ key, revision: randomUUID(), bytes, sha256: revisionHash(bytes), author: "workflow-state", source: "projection-import", createdAt: new Date().toISOString(), links: [], expectedRevision: null }]);
   }
+  await store.importProjections(keys, (key) => {
+    if (!context.selection?.integrationRef) return true;
+    // Only observable local edits may initialize an unpublished branch overlay.
+    const local = defaultGit(cwd, ["status", "--porcelain", "--untracked-files=all", "--", `.context/${key.subjectId}/${key.logicalName}`]);
+    return local.status === 0 && Boolean(local.stdout);
+  });
 }
 async function writeEvidence(store: StorageStore, context: TrustedWorkflowContext, name: string, body: unknown): Promise<Record<string, unknown>> {
   const bytes = new TextEncoder().encode(JSON.stringify(body));
