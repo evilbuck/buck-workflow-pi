@@ -337,6 +337,14 @@ function isErrnoException(err: unknown): err is NodeJS.ErrnoException {
   return err instanceof Error && "code" in err;
 }
 
+function realPathOrNull(path: string): string | null {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Describe the symlink already sitting at `dest`.
  *
@@ -355,6 +363,11 @@ function classifyExistingLink(
 ): { match: true } | { match: false; currentTarget: string; crossRoot: boolean; oldRoot?: string } {
   const currentTarget = readlinkSync(dest);
   if (currentTarget === src) return { match: true };
+
+  // Chezmoi-style indirection into this checkout is already correctly linked.
+  const realDest = realPathOrNull(dest);
+  const realSrc = realPathOrNull(src);
+  if (realDest !== null && realSrc !== null && realDest === realSrc) return { match: true };
 
   const resolvedTarget = isAbsolute(currentTarget)
     ? currentTarget
@@ -754,6 +767,12 @@ export function install({
 // verifySurfaces
 // ---------------------------------------------------------------------------
 
+function matchingRealDestination(item: SurfaceItem): string | null {
+  const realDest = realPathOrNull(item.dest);
+  const realSrc = item.src === undefined ? null : realPathOrNull(item.src);
+  return realDest !== null && realSrc !== null && realDest === realSrc ? realDest : null;
+}
+
 function verifyDestination(item: SurfaceItem, source: string): Pick<VerifyResultRow, "target" | "state" | "root"> {
   let stat: Stats;
   try {
@@ -765,6 +784,11 @@ function verifyDestination(item: SurfaceItem, source: string): Pick<VerifyResult
 
   const target = resolve(dirname(item.dest), readlinkSync(item.dest));
   if (!existsSync(target)) return { state: "dangling", target, root: inferSourceRoot(target, item.relPath) };
+  // Chezmoi-style indirection to the expected item is not a split checkout.
+  const realDest = matchingRealDestination(item);
+  if (realDest !== null) {
+    return { state: "linked-here", target: realDest, root: resolve(source) };
+  }
   if (!isInsideRoot(target, source)) return { state: "linked-elsewhere", target, root: inferSourceRoot(target, item.relPath) };
   const state = item.optIn && target !== item.src ? "wrong-target" : "linked-here";
   return { state, target, root: resolve(source) };

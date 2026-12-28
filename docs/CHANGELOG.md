@@ -13,6 +13,7 @@ User-facing changes to Buck Workflow. This record starts with changes integrated
 
 ### Changed
 
+- **OpenCode V2 installation guidance is corrected.** The docs explain plugin installation, skill precedence, scripted API verification, and the clone-path hooks commands; stale ZCode harness claims are removed.
 - **Bun 1.4+ replaces Node as the workflow runtime.** Installer, guardrails, release, bundle synchronization, and report-packing sources run from TypeScript; packed browser reports still contain executable JavaScript. Existing copied guardrails require the documented one-time upgrade.
 - **Choose one durable storage backend per project.** Repository files, external project files, SQLite, and PostgreSQL share the trusted workflow-state interface; versioned checkpoint publication and explicit migration preserve branch privacy without environment-driven fallback or dual writes.
 - **Memory access uses one configured adapter across harnesses.** Bootstrap and save guidance use native `workflow_state` or its CLI, with current-branch/published-baseline visibility and no legacy SQL or filesystem fallback. Exact published revisions alone may be mirrored into harness LTM.
@@ -22,6 +23,7 @@ User-facing changes to Buck Workflow. This record starts with changes integrated
 
 ### Fixed
 
+- **Installer recognizes indirect symlinks into the checkout.** Install and `--verify` now correctly handle bootstrap, command, and skill links that resolve through another symlink, such as chezmoi-managed links, instead of reporting a different source and relinking.
 - **Full orchestration resumes from verified review and commit evidence.** Reviews record one repair route, mode-only changes invalidate prior reviews, and pending plan decisions block dispatch. A restart resumes the exact commit checkpoint without repeating completed hooks or disturbing unrelated staged files. Standalone build repairs consume the review's retained findings and close them once verified.
 
 - **SQL save-attempt binding preserves immutable memory provenance.** `remember` now attaches existing memory tags instead of updating `memories.context`, which PostgreSQL correctly rejects. Identical save/correction retries reuse the same active memory id across attempts; the supervisor reconstructs receipt ids from project-scoped tag membership. No schema migration or trigger weakening is required.
