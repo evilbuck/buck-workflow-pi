@@ -269,17 +269,21 @@ export class FileStorageStore implements StorageStore {
         if (current.revision !== revision) manifest = await this.#load();
       }
       this.#touched = [];
-      for (const key of missing) {
-        if (!eligible(key)) continue;
-        const bytes = await this.#readEditable(key);
-        if (!bytes) continue;
-        const item: ArtifactRevision = { key, revision: randomUUID(), bytes, sha256: createHash("sha256").update(bytes).digest("hex"), author: "workflow-state", source: "projection-import", createdAt: new Date().toISOString(), links: [], expectedRevision: null };
-        await this.#stageRevision(manifest, item);
-      }
+      await this.#stageMissingProjections(manifest, missing, eligible);
       const touched = this.#touched;
       this.#touched = [];
       if (touched.length) await this.#publish(manifest, touched);
     });
+  }
+
+  async #stageMissingProjections(manifest: Manifest, missing: readonly ArtifactKey[], eligible: (key: ArtifactKey) => boolean): Promise<void> {
+    for (const key of missing) {
+      if (!eligible(key)) continue;
+      const bytes = await this.#readEditable(key);
+      if (!bytes) continue;
+      const item: ArtifactRevision = { key, revision: randomUUID(), bytes, sha256: createHash("sha256").update(bytes).digest("hex"), author: "workflow-state", source: "projection-import", createdAt: new Date().toISOString(), links: [], expectedRevision: null };
+      await this.#stageRevision(manifest, item);
+    }
   }
 
   async writeBatch(revisions: readonly ArtifactRevision[], guardEditable = false): Promise<readonly ArtifactRevision[]> {
