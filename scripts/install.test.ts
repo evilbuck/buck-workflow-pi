@@ -824,6 +824,68 @@ describe("verifySurfaces", () => {
     expect(result.exitCode).toBe(0);
   });
 
+  // Exercise the public install/verify paths against real filesystem symlink chains.
+  it("verifies an indirect OpenCode bootstrap pointing into the checkout", () => {
+    const { repo, home } = setupFixtures();
+    const intermediate = join(home, ".agents", "AGENTS.md");
+    const dest = join(home, ".config", "opencode", "AGENTS.md");
+    mkdirSync(dirname(intermediate), { recursive: true });
+    symlinkSync(join(repo, BOOTSTRAP), intermediate);
+    symlinkSync(intermediate, dest);
+
+    const result = verifySurfaces({ source: repo, home, harnessIds: ["opencode"] });
+    const bootstrap = result.results.find((row) => row.surface === "bootstrap");
+    expect(bootstrap?.state).toBe("linked-here");
+    expect(bootstrap?.target).toBe(join(repo, BOOTSTRAP));
+    expect(bootstrap?.root).toBe(repo);
+    expect(result.exitCode).toBe(0);
+  });
+
+  it("leaves an indirect OpenCode bootstrap in place on install", () => {
+    const { repo, home } = setupFixtures();
+    const intermediate = join(home, ".agents", "AGENTS.md");
+    const dest = join(home, ".config", "opencode", "AGENTS.md");
+    mkdirSync(dirname(intermediate), { recursive: true });
+    symlinkSync(join(repo, BOOTSTRAP), intermediate);
+    symlinkSync(intermediate, dest);
+
+    const result = install({ source: repo, home, harnessIds: ["opencode"] });
+    expect(result.results.find((row) => row.surface === "bootstrap")?.action).toBe("skipped");
+    expect(readlinkSync(dest)).toBe(intermediate);
+  });
+
+  it("flags an indirect bootstrap pointing into another checkout", () => {
+    const { repo, home } = setupFixtures();
+    const repoB = join(TEST_ROOT, "repoB");
+    const intermediate = join(home, ".agents", "AGENTS.md");
+    const dest = join(home, ".config", "opencode", "AGENTS.md");
+    mkdirSync(repoB, { recursive: true });
+    mkdirSync(dirname(intermediate), { recursive: true });
+    writeFileSync(join(repoB, BOOTSTRAP), "# Other checkout\n");
+    symlinkSync(join(repoB, BOOTSTRAP), intermediate);
+    symlinkSync(intermediate, dest);
+
+    const result = verifySurfaces({ source: repo, home, harnessIds: ["opencode"] });
+    expect(result.results.find((row) => row.surface === "bootstrap")?.state).toBe("linked-elsewhere");
+    expect(result.exitCode).toBe(1);
+  });
+
+  it("reports and repairs a dangling indirect bootstrap", () => {
+    const { repo, home } = setupFixtures();
+    const intermediate = join(home, ".agents", "AGENTS.md");
+    const dest = join(home, ".config", "opencode", "AGENTS.md");
+    mkdirSync(dirname(intermediate), { recursive: true });
+    symlinkSync(join(TEST_ROOT, "gone.md"), intermediate);
+    symlinkSync(intermediate, dest);
+
+    const verified = verifySurfaces({ source: repo, home, harnessIds: ["opencode"] });
+    expect(verified.results.find((row) => row.surface === "bootstrap")?.state).toBe("dangling");
+    expect(verified.exitCode).toBe(1);
+    const result = install({ source: repo, home, harnessIds: ["opencode"] });
+    expect(result.results.find((row) => row.surface === "bootstrap")?.action).toBe("replaced");
+    expect(readlinkSync(dest)).toBe(join(repo, BOOTSTRAP));
+  });
+
   it("flags a harness pointed at a second checkout and names both roots", () => {
     const { repo, home } = setupFixtures();
     const repoB = join(TEST_ROOT, "repoB");

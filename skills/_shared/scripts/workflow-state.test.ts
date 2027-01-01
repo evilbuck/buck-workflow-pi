@@ -73,6 +73,40 @@ describe("workflow artifact tokens", () => {
 });
 
 describe("workflow_state trusted operations", () => {
+  it("imports multiple projections and retains direct edits across repeated searches", async () => {
+    const cwd = temp("wf-projection-batch-");
+    for (const subject of ["one", "two"]) {
+      mkdirSync(join(cwd, ".context", subject), { recursive: true });
+      writeFileSync(join(cwd, ".context", subject, `plan-${subject}.md`), `needle ${subject}\n`);
+    }
+    const store = storeFor(cwd);
+    const bound = { cwd, store, context: context(), role: "read" as const };
+    const search = () => executeWorkflowState({ ...bound, request: { operation: "search", text: "needle" } }) as Promise<Array<{ subjectId: string; text: string; revision: string }>>;
+    const initial = await search();
+    expect(initial.map(item => item.subjectId).sort()).toEqual(["one", "two"]);
+    writeFileSync(join(cwd, ".context", "one", "plan-one.md"), "needle changed\n");
+    const changed = await search();
+    expect(changed.find(item => item.subjectId === "one")).toMatchObject({ text: "needle changed\n" });
+    expect(changed.find(item => item.subjectId === "one")?.revision).not.toBe(initial.find(item => item.subjectId === "one")?.revision);
+    expect(changed.find(item => item.subjectId === "two")?.revision).toBe(initial.find(item => item.subjectId === "two")?.revision);
+    store.close();
+  });
+
+  it("does not overwrite a projection when importing from another branch", async () => {
+    const cwd = temp("wf-projection-branch-");
+    const folder = join(cwd, ".context", "one");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "plan-one.md"), "original\n");
+    const store = storeFor(cwd);
+    const list = (branchId: string) => executeWorkflowState({ cwd, store, context: context({ branchId }), role: "read", request: { operation: "list" } });
+    await list("branch-1");
+    await list("branch-2");
+    writeFileSync(join(folder, "plan-one.md"), "branch two edit\n");
+    await list("branch-1");
+    expect(readFileSync(join(folder, "plan-one.md"), "utf8")).toBe("branch two edit\n");
+    store.close();
+  });
+
   it("writes and reads by token without a physical path and refuses caller scope", async () => {
     const cwd = temp("wf-exec-");
     const store = storeFor(cwd);

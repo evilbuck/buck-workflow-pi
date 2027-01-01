@@ -101,6 +101,8 @@ bun ~/.local/share/buck-workflow-pi/scripts/install.ts                  # every 
 bun ~/.local/share/buck-workflow-pi/scripts/install.ts --harness pi,omp # or a subset
 ```
 
+`buck-workflow` is the `bin` name of `scripts/install.ts`; from a clone invoke it as `bun <clone>/scripts/install.ts` (or run `bun link` in the checkout to put `buck-workflow` on `PATH`).
+
 Already have the repo checked out locally (development)? Point the installer
 at that checkout — do not clone a second copy:
 
@@ -334,10 +336,11 @@ installed workflow loads.
 Reference: <https://developers.openai.com/plugins/build/plugins>
 
 ---
-## OpenCode (`opencode.ai`)
+## OpenCode V2 (`opencode.ai`)
 
-OpenCode has no package install command. It scans well-known directories for
-`SKILL.md` files and `.md` command files. Drop the canonical `skills/` and
+OpenCode V2 has no install command for Markdown skill packs — `opencode plugin add`
+installs npm code plugins (tools, hooks, TUI parts), not skills. OpenCode scans
+well-known directories for `SKILL.md` files and `.md` command files. Drop the canonical `skills/` and
 `commands/` directories into the right place — symlinks are fine and let
 edits to this repo flow through live.
 
@@ -411,7 +414,18 @@ Command expansion proves only that B-Plan resolves. The TUI's loader-native
 `skill` catalog must also resolve `b-build`, `b-review`, and `b-save` before
 the session reports `full`.
 
-Reference: <https://opencode.ai/docs/skills/> and <https://opencode.ai/docs/commands/>
+For a non-interactive check from the project directory:
+
+```bash
+opencode api get "/api/skill?location[directory]=$PWD"   # expect "id":"b-plan", "b-build", "b-review", "b-save"
+opencode api get "/api/command?location[directory]=$PWD" # expect "name":"b-plan" …
+```
+
+The `location` parameter uses deep-object style (`location[directory]=`).
+The first request for a new directory can precede project-config loading; run
+it twice if the list looks short.
+
+Reference: <https://opencode.ai/docs/skills/>, <https://opencode.ai/docs/commands/>, and <https://opencode.ai/docs/rules/>
 
 ---
 
@@ -631,9 +645,9 @@ Installing Buck Workflow never configures git hooks. The optional pre-push
 security audit is a separate, repository-scoped opt-in:
 
 ```bash
-buck-workflow hooks install   # managed pre-push launcher (scripts/security-audit.sh)
-buck-workflow hooks status    # report state, source, profile
-buck-workflow hooks remove    # remove the managed launcher; foreign hooks untouched
+bun ~/.local/share/buck-workflow-pi/scripts/install.ts hooks install   # managed pre-push launcher (scripts/security-audit.sh)
+bun ~/.local/share/buck-workflow-pi/scripts/install.ts hooks status    # report state, source, profile
+bun ~/.local/share/buck-workflow-pi/scripts/install.ts hooks remove    # remove the managed launcher; foreign hooks untouched
 ```
 
 It refuses to overwrite or delete any pre-existing `pre-push` hook. See
@@ -664,9 +678,12 @@ not replace the active-session sentinel check.
   instead. On Claude Code, the directory name (not the `name` field)
   becomes the command — if the directory is `b-plan/`, the command is
   `/b-plan`.
-- **Path collision with another skill of the same name** — Pi, Claude
-  Code, and OpenCode all keep the first skill found and warn. Rename
-  with care, or remove the conflicting copy.
+- **Path collision with another skill of the same name** — Pi and Claude
+  Code keep the first skill found and warn. Rename with care, or remove the
+  conflicting copy.
+  OpenCode V2 does not warn — the later-registered source silently wins
+  (project `.opencode/skills` > `~/.config/opencode/skills` >
+  `~/.agents/skills` > `~/.claude/skills`); remove the copy you do not want.
 - **Live edits or installs not picked up** — even on harnesses that watch skill
   directories, start a refreshed session after installation or repair before
   repeating the sentinel probe. Codex always requires a restart after editing

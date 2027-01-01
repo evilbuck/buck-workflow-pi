@@ -48,7 +48,7 @@ The global AGENTS.md is kept compact (~120 lines). Buck owns the detailed workfl
 > **For installing agents:** Read
 > [`agent-install_instructions.md`](./agent-install_instructions.md) and
 > **ask the user which harness they're on** (Pi, OMP, Codex, OpenCode,
-> Claude Code, Cursor, Grok Build, Antigravity, or ZCode) before running any install commands.
+> Claude Code, Cursor, Grok Build, or Antigravity) before running any install commands.
 
 ### Standalone B-Plan
 
@@ -116,11 +116,13 @@ Already have a clone (development)? Run it from there instead of cloning again:
 bun scripts/install.ts
 ```
 
+`buck-workflow` is the `bin` name of `scripts/install.ts`; from a clone invoke it as `bun <clone>/scripts/install.ts` (or run `bun link` in the checkout to put `buck-workflow` on `PATH`).
+
 **What it does:**
-- Detects installed harnesses (Pi, OMP, Claude Code, Codex, OpenCode, Cursor, Grok Build, Antigravity, ZCode)
+- Detects installed harnesses (Pi, OMP, Claude Code, Codex, OpenCode, Cursor, Grok Build, Antigravity)
 - Symlinks `GLOBAL_OR_PROJECT-AGENTS.md` for detected harnesses with a global bootstrap surface
 - Symlinks `prompts/*.md` as slash commands for Claude Code, OpenCode, and Grok Build
-- Symlinks `skills/<name>/` directories for Claude Code, OpenCode, Grok Build, Antigravity, and ZCode
+- Symlinks `skills/<name>/` directories for Claude Code, OpenCode, Grok Build, and Antigravity
 - Idempotent — re-run anytime, existing correct symlinks are skipped
 
 **Optional extras:** `extras/` ships with the package but is excluded from
@@ -175,7 +177,6 @@ works as a guard in a script.
 | **Cursor** | — | — | — | Project-scoped only (`.cursor/rules/`); no global install |
 | **Grok Build** | ✅ → `~/.grok/rules/buck-workflow.md` | ✅ `~/.grok/commands/` | ✅ `~/.grok/skills/` | Native Grok surfaces; do not rely on Claude-compat |
 | **Antigravity (`agy`)** | ✅ → `~/.gemini/config/AGENTS.md` | ❌ (skills invoke directly) | ✅ `~/.gemini/config/skills/` | Includes `b-build-hard` and `b-commit` wrapper skills; invoke as `/<skill-name>` |
-| **ZCode** | ✅ → `~/.zcode/AGENTS.md` | ❌ (skills invoke directly) | ✅ `~/.zcode/skills/` | Invoke discovered skills as `/<skill-name>` |
 
 **Bootstrap drift fix:** The installer uses symlinks instead of copies, so `git pull` + re-run keeps every harness in sync. No more manual re-copying when the bootstrap file changes.
 
@@ -217,12 +218,11 @@ Skills are designed to be a portable layer. Each agent would invoke them through
 | **OpenCode** | Commands + skills | `/b-plan` loads the same prompt template | `buck-workflow install` |
 | **Cursor** | Project rules (`.cursor/rules/`) | Rule file references skill content | Manual (project-scoped) |
 | **Grok Build** | Skills + commands (`~/.grok/`) | `/b-plan` loads the same prompt template | `buck-workflow install --harness grok` |
-| **ZCode** | Direct skill invocation | `/b-plan` resolves `~/.zcode/skills/b-plan/` | `buck-workflow install --harness zcode` |
 | **Goose** | Summon skills | Load `b-init-factory` (or other `b-*` skills) by name | Manual (Summon); no installer surface |
 
 Prompt templates are the source of truth for slash-command bodies. Skills, `.context/` conventions, and the global AGENTS.md are written to be agent-agnostic. The installer wires each harness's native loading mechanism to the shared source of truth.
 
-**Want to help?** Pull requests that improve support for Claude Code, Cursor, OpenCode, Codex, ZCode, or other agent harnesses are very welcome. The skills are plain Markdown — the main work is testing the full workflow on each harness and fixing any behavioral quirks.
+**Want to help?** Pull requests that improve support for Claude Code, Cursor, OpenCode, Codex, or other agent harnesses are very welcome. The skills are plain Markdown — the main work is testing the full workflow on each harness and fixing any behavioral quirks.
 
 ### Prompt Templates (`/b-*` commands)
 

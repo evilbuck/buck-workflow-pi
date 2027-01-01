@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -21,6 +21,19 @@ function fixture(): { cwd: string; store: RepoFilesStorageStore; context: Truste
 }
 
 describe("workflow_state tool permissions", () => {
+  it("lists projected artifacts and reads edits through the native tool", async () => {
+    const bound = fixture();
+    const dir = join(bound.cwd, ".context", "demo");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "plan-demo.md"), "initial");
+    const tool = workflowStateTool(bound);
+    const list = () => tool.execute("list", { operation: "list", subjectId: "demo" }, undefined as never, undefined as never, {} as never);
+    expect((await list()).details).toMatchObject([{ logicalName: "plan-demo.md", text: "initial" }]);
+    writeFileSync(join(dir, "plan-demo.md"), "updated");
+    expect((await list()).details).toMatchObject([{ logicalName: "plan-demo.md", text: "updated" }]);
+    bound.store.close();
+  });
+
   it("rejects caller project scope and denies inspect to a restricted child", async () => {
     const bound = fixture();
     const child = workflowStateTool({ ...bound, role: "write" });
